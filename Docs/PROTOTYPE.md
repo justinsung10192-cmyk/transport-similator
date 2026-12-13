@@ -83,3 +83,27 @@ adb install -r Builds/Android/KaohsiungSim.apk
   分塊 926→1,215、要素 65,931→74,278（validate 0 failures）。
 - 本機 Linux player 自測：選單/83 駕駛/紅線截圖、廣播 r04_next 播放 log、
   manifest 1,215 分塊載入。未驗證：真機畫面/觸控/幀率/廣播實際發聲。
+
+## v8 啟動修復（2026-12-14）
+- 根因：手動打包漏 AGP 生成的 AndroidX R 類別（dex 引用 androidx.*.R$* 共 38 類但無定義），
+  GameActivity/AppCompat 啟動路徑 NoClassDefFoundError，診斷畫面出現前即崩（v4–v7）。
+- 降級：UnityPlayerActivity（Activity 入口、無 AndroidX 依賴）、關 Swappy、
+  內建 RP 取代 URP（移除 Resources URP 材質避免 Lit 變體爆炸）、
+  Active Input=New（Both 不支援 Android）、link.xml 保留 InputSystemUIInputModule。
+- v8 dex 208 類、androidx/R 引用 0；arm64+x86_64、GLES3、min25/target34、簽名 v2+v3 通過。
+- 本機 Linux 自測：選單/83/紅線截圖、[Materials] urp=False lit=Standard、無例外。
+- 未驗證：雷電/真機啟動（待使用者實測，先解除安裝舊版）。
+
+## v9 優化批次（2026-12-14）
+- 地圖擴區：新增大社區、岡山區、大寮區、燕巢區整區，合計 18 區完整；
+  分塊 1,215→2,031、要素 74,278→93,019、約 28.1MB，validate 0 failures。
+- 街道家具：主要道路路樹（每 tile 上限 120）與路燈（上限 80），
+  確定性雜湊放置、路口淨空近似、合併 mesh。
+- 建築屋頂細節：女兒牆、水塔、鐵皮加蓋、樓梯間（各有每 tile 上限），
+  程序近似非逐棟查證。
+- 站牌周邊：公車候車亭（遮棚/座椅/資訊牌/垃圾桶）、紅線月台座椅。
+- 本機 Linux 自測：選單/83/紅線截圖（menu/driving/metro-v9.png），
+  manifest 2,031 分塊載入，路樹/路燈/屋頂計數 log 正常，廣播 r04_next 播放 log。
+- v9 APK 96MB versionCode 9/1.8，arm64+x86_64，簽名驗證通過；
+  debug keystore 遺失重建，安裝前必須先解除安裝舊版。
+- 未驗證：雷電/真機啟動、觸控、幀率、廣播實際發聲（v8 亦待實測）。
