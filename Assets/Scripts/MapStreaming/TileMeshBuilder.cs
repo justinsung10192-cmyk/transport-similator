@@ -20,6 +20,8 @@ namespace KaohsiungSim.MapStreaming
             public List<Mesh> Meshes = new List<Mesh>();
             public List<Bounds> BuildingBounds = new List<Bounds>();
             public int SkippedBuildings;
+            public int SignCount;
+            public int TunnelRibs;
         }
 
         sealed class Bucket
@@ -39,7 +41,7 @@ namespace KaohsiungSim.MapStreaming
                 Bucket b;
                 if (!buckets.TryGetValue(key, out b))
                 {
-                    b = new Bucket { Material = SimMaterials.Get(color, false, smoothness), CastShadow = shadow };
+                    b = new Bucket { Material = key.StartsWith("facade_") ? SimMaterials.GetFacade(color) : SimMaterials.Get(color, false, smoothness), CastShadow = shadow };
                     buckets[key] = b;
                 }
                 return b;
@@ -69,7 +71,7 @@ namespace KaohsiungSim.MapStreaming
                             GetBucket("water", SimPalette.Water, false, 0.6f).Builder.AddFlatPolygon(ring, 0.03f);
                         break;
                     case "landuse": BuildLanduse(f, GetBucket); break;
-                    case "railway": BuildRailway(f, GetBucket); break;
+                    case "railway": BuildRailway(f, GetBucket, built); break;
                     case "waterway":
                         if (f.Points != null)
                             GetBucket("water", SimPalette.Water, false, 0.6f).Builder.AddRibbon(f.Points, 3f, 0.025f);
@@ -99,8 +101,9 @@ namespace KaohsiungSim.MapStreaming
                 renderer.shadowCastingMode = kv.Value.CastShadow
                     ? UnityEngine.Rendering.ShadowCastingMode.On
                     : UnityEngine.Rendering.ShadowCastingMode.Off;
-                renderer.receiveShadow = true;
+                renderer.receiveShadows = true;
             }
+            built.SignCount = ShopSignBuilder.Build(data, roads, root.transform);
             return built;
         }
 
@@ -132,19 +135,21 @@ namespace KaohsiungSim.MapStreaming
                     float segLen = (b - a).magnitude;
                     if (segLen < 0.01f) continue;
                     Vector2 dir = (b - a) / segLen;
-                    float t = 0f;
-                    while (t < segLen)
+                    // 以整數週期計算虛線區間，避免浮點 cycle 逼近 dash 時
+                    // drawLen 趨近 0 造成近無限迴圈與記憶體爆增（實測 RSS 衝 4GB）。
+                    float period = dash + gap;
+                    int kStart = Mathf.FloorToInt(acc / period);
+                    int kEnd = Mathf.FloorToInt((acc + segLen) / period);
+                    for (int k = kStart; k <= kEnd; k++)
                     {
-                        float cycle = (acc + t) % (dash + gap);
-                        if (cycle < dash)
-                        {
-                            float drawLen = Mathf.Min(dash - cycle, segLen - t);
-                            Vector2 mid = a + dir * (t + drawLen * 0.5f);
-                            marking.AddFlatQuad(new Vector3(mid.x, 0f, mid.y),
-                                new Vector3(dir.x, 0f, dir.y), 0.15f, drawLen, y + 0.02f);
-                            t += drawLen;
-                        }
-                        else t += Mathf.Min(dash + gap - cycle, segLen - t);
+                        float dashStart = k * period - acc;
+                        float dashEnd = dashStart + dash;
+                        float s = Mathf.Max(dashStart, 0f);
+                        float e = Mathf.Min(dashEnd, segLen);
+                        if (e - s < 0.05f) continue;
+                        Vector2 mid = a + dir * ((s + e) * 0.5f);
+                        marking.AddFlatQuad(new Vector3(mid.x, 0f, mid.y),
+                            new Vector3(dir.x, 0f, dir.y), 0.15f, e - s, y + 0.02f);
                     }
                     acc += segLen;
                 }
@@ -157,7 +162,7 @@ namespace KaohsiungSim.MapStreaming
         {
             float height = BuildingGenerator.ResolveHeight(f);
             Color wall = SimPalette.BuildingWall(f.Id);
-            string wallKey = "bld_" + ColorUtility.ToHtmlStringRGB(wall);
+            string wallKey = "facade_" + ColorUtility.ToHtmlStringRGB(wall);
             MeshBuilder walls = getBucket(wallKey, wall, true, 0.15f).Builder;
             MeshBuilder roofs = getBucket("roof", SimPalette.Roof, false, 0.15f).Builder;
             foreach (List<Vector2> ring in f.PolygonRings())
@@ -195,15 +200,62 @@ namespace KaohsiungSim.MapStreaming
         }
 
         static void BuildRailway(TileFeature f,
-            System.Func<string, Color, bool, float, Bucket> getBucket)
+            System.Func<string, Color, bool, float, Bucket> getBucket, BuiltTile built)
         {
             if (f.Points == null || f.Points.Count < 2) return;
-            // 軌道資料無高程：地下/高架段一律貼地呈現（誠實標註，精細化再處理）
-            getBucket("ballast", SimPalette.RailBallast, false, 0.15f).Builder
-                .AddRibbon(f.Points, 4.6f, 0.06f);
+            // 軌道無高程資料：列車貼地行駛；OSM tunnel/bridge/layer 標籤用來呈現
+            // 隧道環框與高架橋墩氛圍（近似，非真實高程，誠實標註）。
+            bool tunnel = f.Tag("tunnel") == "yes";
+            bool viaduct = !tunnel && (f.Tag("bridge") != null
+                || (f.Tag("layer") != null && f.Tag("layer").StartsWith("1")));
+            getBucket(tunnel ? "tunnel_floor" : "ballast",
+                tunnel ? new Color(0.16f, 0.16f, 0.18f) : SimPalette.RailBallast,
+                false, 0.15f).Builder.AddRibbon(f.Points, tunnel ? 7.5f : 4.6f, 0.06f);
             MeshBuilder steel = getBucket("rail_steel", SimPalette.RailSteel, false, 0.7f).Builder;
             steel.AddRibbon(OffsetPolyline(f.Points, 0.72f), 0.14f, 0.12f);
             steel.AddRibbon(OffsetPolyline(f.Points, -0.72f), 0.14f, 0.12f);
+            if (!tunnel && !viaduct) return;
+            // 沿線每約 36m 一組環框/橋墩（整數步進，避免浮點迴圈問題）
+            MeshBuilder frame = getBucket(tunnel ? "tunnel_frame" : "viaduct",
+                tunnel ? new Color(0.30f, 0.31f, 0.34f) : new Color(0.62f, 0.62f, 0.60f),
+                tunnel, 0.15f).Builder;
+            float acc = 0f, nextAt = 0f;
+            for (int i = 0; i < f.Points.Count - 1; i++)
+            {
+                Vector2 a = f.Points[i], b = f.Points[i + 1];
+                float len = (b - a).magnitude;
+                if (len < 0.01f) continue;
+                Vector2 dir = (b - a) / len;
+                while (nextAt <= acc + len)
+                {
+                    Vector2 at = a + dir * Mathf.Max(0f, nextAt - acc);
+                    Vector2 perp = new Vector2(dir.y, -dir.x);
+                    float yaw = Mathf.Atan2(dir.x, dir.y) * Mathf.Rad2Deg;
+                    if (tunnel)
+                    {
+                        // 隧道環框：兩側牆柱+頂樑（開放式，追車視角可穿）
+                        foreach (float side in new[] { -3.6f, 3.6f })
+                        {
+                            Vector2 w = at + perp * side;
+                            frame.AddBox(new Vector3(w.x, 2.6f, w.y),
+                                new Vector3(0.45f, 5.2f, 0.45f), yaw);
+                        }
+                        frame.AddBox(new Vector3(at.x, 5.35f, at.y),
+                            new Vector3(7.7f, 0.5f, 0.45f), yaw);
+                        built.TunnelRibs++;
+                    }
+                    else
+                    {
+                        // 高架橋墩：中央單柱+帽樑（軌道貼地近似，墩柱示意高架段）
+                        frame.AddBox(new Vector3(at.x, 1.4f, at.y),
+                            new Vector3(1.1f, 2.8f, 1.1f), yaw);
+                        frame.AddBox(new Vector3(at.x, 2.95f, at.y),
+                            new Vector3(5.2f, 0.35f, 1.0f), yaw);
+                    }
+                    nextAt += 36f;
+                }
+                acc += len;
+            }
         }
 
         static List<Vector2> OffsetPolyline(List<Vector2> points, float offset)

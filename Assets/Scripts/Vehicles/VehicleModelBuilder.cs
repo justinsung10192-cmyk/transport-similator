@@ -83,6 +83,29 @@ namespace KaohsiungSim.Vehicles
             Box(root, "Skirt", new Vector3(0f, 0.45f, 0f), new Vector3(2.52f, 0.5f, 11.02f), trim);
             Box(root, "RoofAc", new Vector3(0f, 2.92f, -0.5f), new Vector3(1.8f, 0.24f, 6.5f),
                 new Color(0.85f, 0.85f, 0.85f));
+            // 車尾/車頭細節：後窗、尾燈、頭燈、保險桿、後照鏡、車牌
+            Box(root, "RearWindow", new Vector3(0f, 2.15f, -5.52f), new Vector3(2.1f, 0.95f, 0.06f), glass);
+            Box(root, "RearBumper", new Vector3(0f, 0.42f, -5.55f), new Vector3(2.5f, 0.45f, 0.12f), trim);
+            Box(root, "FrontBumper", new Vector3(0f, 0.42f, 5.55f), new Vector3(2.5f, 0.45f, 0.12f), trim);
+            var tail = new Color(0.85f, 0.12f, 0.10f);
+            var head = new Color(1f, 0.95f, 0.75f);
+            Box(root, "TailL", new Vector3(-0.95f, 1.05f, -5.53f), new Vector3(0.42f, 0.55f, 0.06f), tail);
+            Box(root, "TailR", new Vector3(0.95f, 1.05f, -5.53f), new Vector3(0.42f, 0.55f, 0.06f), tail);
+            Box(root, "HeadL", new Vector3(-0.95f, 1.05f, 5.53f), new Vector3(0.5f, 0.4f, 0.06f), head);
+            Box(root, "HeadR", new Vector3(0.95f, 1.05f, 5.53f), new Vector3(0.5f, 0.4f, 0.06f), head);
+            Box(root, "Plate", new Vector3(0f, 0.95f, -5.54f), new Vector3(0.9f, 0.32f, 0.04f),
+                new Color(0.95f, 0.95f, 0.92f));
+            Box(root, "MirrorArmL", new Vector3(-1.38f, 2.45f, 5.3f), new Vector3(0.3f, 0.06f, 0.06f), trim);
+            Box(root, "MirrorArmR", new Vector3(1.38f, 2.45f, 5.3f), new Vector3(0.3f, 0.06f, 0.06f), trim);
+            Box(root, "MirrorL", new Vector3(-1.52f, 2.25f, 5.3f), new Vector3(0.08f, 0.55f, 0.3f), trim);
+            Box(root, "MirrorR", new Vector3(1.52f, 2.25f, 5.3f), new Vector3(0.08f, 0.55f, 0.3f), trim);
+            // 窗柱（窗帶分格）
+            for (int i = 0; i < 7; i++)
+            {
+                float z = -4.2f + i * 1.45f;
+                Box(root, "PillarL" + i, new Vector3(-1.28f, 2.15f, z), new Vector3(0.05f, 0.95f, 0.14f), body);
+                Box(root, "PillarR" + i, new Vector3(1.28f, 2.15f, z), new Vector3(0.05f, 0.95f, 0.14f), body);
+            }
             // 駕駛儀表（第一人稱視角可見，避免空無一物）
             Box(root, "Dashboard", new Vector3(-0.4f, 1.45f, 5.05f), new Vector3(1.9f, 0.35f, 0.6f), trim);
 

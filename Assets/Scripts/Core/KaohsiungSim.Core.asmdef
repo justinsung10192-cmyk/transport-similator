@@ -1,1 +1,8 @@
-{"autoReferenced":true,"name":"KaohsiungSim.Core","references":["Unity.InputSystem"],"rootNamespace":"KaohsiungSim.Core"}
+{
+  "autoReferenced": true,
+  "name": "KaohsiungSim.Core",
+  "references": [
+    "Unity.InputSystem"
+  ],
+  "rootNamespace": "KaohsiungSim.Core"
+}

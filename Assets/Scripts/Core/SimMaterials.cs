@@ -23,14 +23,30 @@ namespace KaohsiungSim.Core
             if (resolved) return;
             resolved = true;
             bool urp = GraphicsSettings.currentRenderPipeline != null;
+            // Resources 材質資產引用 shader，確保不被 stripEngineCode 剝離
+            // （Shader.Find 找不到未被任何資產引用的 shader，曾造成 lit=null 例外中斷 Awake）。
             if (urp)
             {
-                litShader = Shader.Find("Universal Render Pipeline/Lit");
-                unlitShader = Shader.Find("Universal Render Pipeline/Unlit");
+                Material litMat = Resources.Load<Material>("SimLit");
+                Material unlitMat = Resources.Load<Material>("SimUnlit");
+                if (litMat != null) litShader = litMat.shader;
+                if (unlitMat != null) unlitShader = unlitMat.shader;
             }
+            if (urp && litShader == null)
+                litShader = Shader.Find("Universal Render Pipeline/Lit");
+            if (urp && unlitShader == null)
+                unlitShader = Shader.Find("Universal Render Pipeline/Unlit");
             if (litShader == null) litShader = Shader.Find("Standard");
             if (unlitShader == null) unlitShader = Shader.Find("Unlit/Color");
             if (litShader == null) litShader = unlitShader;
+            if (unlitShader == null) unlitShader = litShader;
+            if (litShader == null)
+            {
+                // 最後防線：絕不讓 new Material(null) 例外中斷啟動
+                litShader = Shader.Find("Hidden/InternalErrorShader");
+                unlitShader = litShader;
+                Debug.LogError("[Materials] 所有 shader 都找不到，退回 error shader");
+            }
             Debug.Log("[Materials] urp=" + urp + " lit=" + (litShader != null ? litShader.name : "null"));
         }
 
@@ -48,6 +64,76 @@ namespace KaohsiungSim.Core
             if (m.HasProperty("_Color")) m.SetColor("_Color", color);
             if (!unlit && m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", smoothness);
             if (!unlit && m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 0f);
+            m.enableInstancing = true;
+            Cache[key] = m;
+            return m;
+        }
+
+
+        static Texture2D facadeTex;
+
+        /// <summary>台灣建築立面貼圖（程序生成）：一格 = 一開間 x 一層樓。
+        /// 窗框/深色玻璃/冷氣室外機/陽台欄杆/樓板陰影，repeat 平鋪。</summary>
+        static Texture2D FacadeTexture()
+        {
+            if (facadeTex != null) return facadeTex;
+            const int W = 256, H = 256;
+            var px = new Color32[W * H];
+            var wall = new Color32(238, 234, 226, 255);
+            var slab = new Color32(196, 190, 178, 255);
+            var frame = new Color32(120, 118, 112, 255);
+            var glass = new Color32(52, 66, 78, 255);
+            var glassHi = new Color32(96, 118, 132, 255);
+            var ac = new Color32(210, 210, 205, 255);
+            var acDark = new Color32(150, 150, 145, 255);
+            var rail = new Color32(105, 105, 100, 255);
+            for (int i = 0; i < px.Length; i++) px[i] = wall;
+            void Rect(int x0, int y0, int x1, int y1, Color32 c)
+            {
+                for (int y = y0; y < y1; y++)
+                    for (int x = x0; x < x1; x++)
+                        px[y * W + x] = c;
+            }
+            Rect(0, 0, W, 14, slab);                 // 樓板帶
+            Rect(0, 14, W, 20, frame);               // 陽台欄杆下緣
+            for (int x = 8; x < W; x += 16) Rect(x, 20, x + 3, 62, rail); // 欄杆直條
+            Rect(0, 62, W, 68, rail);                // 欄杆上緣
+            Rect(38, 78, 218, 228, frame);           // 窗框
+            Rect(46, 86, 210, 220, glass);           // 玻璃
+            Rect(46, 170, 210, 220, glassHi);        // 玻璃反光上半
+            Rect(124, 86, 132, 220, frame);          // 中柱
+            Rect(46, 148, 210, 154, frame);          // 橫檔
+            Rect(196, 26, 244, 66, ac);              // 冷氣室外機
+            Rect(200, 30, 240, 62, acDark);
+            for (int y = 34; y < 60; y += 6) Rect(200, y, 240, y + 2, ac);
+            Rect(0, 240, W, 256, slab);              // 上層樓板陰影
+            facadeTex = new Texture2D(W, H, TextureFormat.RGBA32, true)
+            {
+                name = "FacadeTile",
+                wrapMode = TextureWrapMode.Repeat,
+                filterMode = FilterMode.Bilinear,
+                anisoLevel = 4
+            };
+            facadeTex.SetPixels32(px);
+            facadeTex.Apply(true, true);
+            return facadeTex;
+        }
+
+        /// <summary>建築牆面材質：牆色乘立面貼圖。</summary>
+        public static Material GetFacade(Color color)
+        {
+            Resolve();
+            string key = "facade_" + ColorUtility.ToHtmlStringRGBA(color);
+            Material m;
+            if (Cache.TryGetValue(key, out m) && m != null) return m;
+            m = new Material(litShader);
+            m.name = "Sim_" + key;
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", color);
+            if (m.HasProperty("_Color")) m.SetColor("_Color", color);
+            if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", FacadeTexture());
+            if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", FacadeTexture());
+            if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.12f);
+            if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 0f);
             m.enableInstancing = true;
             Cache[key] = m;
             return m;
@@ -74,7 +160,7 @@ namespace KaohsiungSim.Core
     /// <summary>全域配色（台灣市區近似色，精細化階段再依查證調整）。</summary>
     public static class SimPalette
     {
-        public static readonly Color Ground = new Color(0.62f, 0.64f, 0.58f);
+        public static readonly Color Ground = new Color(0.52f, 0.55f, 0.48f);
         public static readonly Color RoadMajor = new Color(0.23f, 0.23f, 0.25f);
         public static readonly Color RoadMinor = new Color(0.32f, 0.32f, 0.34f);
         public static readonly Color RoadPath = new Color(0.72f, 0.70f, 0.66f);
@@ -83,8 +169,8 @@ namespace KaohsiungSim.Core
         public static readonly Color Green = new Color(0.35f, 0.58f, 0.32f);
         public static readonly Color GreenDark = new Color(0.25f, 0.47f, 0.27f);
         public static readonly Color Water = new Color(0.20f, 0.45f, 0.65f);
-        public static readonly Color LandResidential = new Color(0.80f, 0.76f, 0.68f);
-        public static readonly Color LandCommercial = new Color(0.82f, 0.70f, 0.66f);
+        public static readonly Color LandResidential = new Color(0.68f, 0.65f, 0.57f);
+        public static readonly Color LandCommercial = new Color(0.70f, 0.60f, 0.55f);
         public static readonly Color LandIndustrial = new Color(0.66f, 0.66f, 0.68f);
         public static readonly Color LandFarm = new Color(0.62f, 0.72f, 0.45f);
         public static readonly Color RailBallast = new Color(0.45f, 0.43f, 0.40f);

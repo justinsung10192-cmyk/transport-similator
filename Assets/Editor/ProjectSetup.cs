@@ -26,6 +26,7 @@ namespace KaohsiungSim.Editor
         {
             SetActiveInputHandlingBoth();
             SetupUrp();
+            EnsureShaderMaterials();
             CreateMainScene();
             ConfigurePlayerSettings();
             AssetDatabase.SaveAssets();
@@ -154,6 +155,45 @@ namespace KaohsiungSim.Editor
             }
         }
 
+        /// <summary>
+        /// 建立 Resources/SimLit、SimUnlit 材質資產引用 URP shader，
+        /// 並加入 Always Included Shaders，避免 stripEngineCode 剝離後
+        /// Shader.Find 回 null（曾造成啟動例外、畫面空白）。
+        /// </summary>
+        static void EnsureShaderMaterials()
+        {
+            if (!AssetDatabase.IsValidFolder("Assets/Resources"))
+                AssetDatabase.CreateFolder("Assets", "Resources");
+            EnsureMaterial("Assets/Resources/SimLit.mat",
+                "Universal Render Pipeline/Lit", "Standard");
+            EnsureMaterial("Assets/Resources/SimUnlit.mat",
+                "Universal Render Pipeline/Unlit", "Unlit/Color");
+            // 不加 Always Included Shaders：URP Lit 全變體編譯成本極高，
+            // Resources 材質引用已足以保留 shader 不被剝離。
+            Debug.Log("[Setup] shader 材質已確保");
+        }
+
+        static void EnsureMaterial(string path, string shaderName, string fallback)
+        {
+            Shader shader = Shader.Find(shaderName) ?? Shader.Find(fallback);
+            if (shader == null)
+            {
+                Debug.LogWarning("[Setup] 找不到 shader " + shaderName);
+                return;
+            }
+            Material material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (material == null)
+            {
+                material = new Material(shader);
+                AssetDatabase.CreateAsset(material, path);
+            }
+            else if (material.shader != shader)
+            {
+                material.shader = shader;
+                EditorUtility.SetDirty(material);
+            }
+        }
+
         static Type FindType(string fullName)
         {
             foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
@@ -187,10 +227,14 @@ namespace KaohsiungSim.Editor
             // 套件名為雛形佔位，正式上架前需改為自有網域反寫
             PlayerSettings.SetApplicationIdentifier(
                 BuildTargetGroup.Android, "com.kaohsiungsim.app");
-            PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel24;
+            PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel25;
+            // target 34：相容雷電模擬器 Android 9/12/14（36 過新）
+            PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevel34;
             PlayerSettings.SetScriptingBackend(
                 BuildTargetGroup.Android, ScriptingImplementation.IL2CPP);
-            PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
+            // universal：真機 arm64 + 雷電等模擬器 x86_64
+            PlayerSettings.Android.targetArchitectures =
+                AndroidArchitecture.ARM64 | AndroidArchitecture.X86_64;
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.LandscapeLeft;
             EditorUserBuildSettings.buildAppBundle = false; // 直接安裝 APK
         }

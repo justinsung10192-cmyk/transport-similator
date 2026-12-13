@@ -53,11 +53,68 @@ namespace KaohsiungSim.App
             BuildEnvironment();
             BuildUi();
             map = gameObject.AddComponent<MapStreamingManager>();
-            map.Initialize(GameBootstrap.StreamRadiusTiles);
+            bool selfTest = System.Array.IndexOf(
+                System.Environment.GetCommandLineArgs(), "-selftest") >= 0;
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(),
+                    "-selftest-nomap") < 0)
+                map.Initialize(selfTest ? 1 : GameBootstrap.StreamRadiusTiles);
             map.SetFocusPosition(MenuCenter);
             announcer = gameObject.AddComponent<AnnouncementPlayer>();
             announcer.Subtitle += text => hud.ShowSubtitle(text);
             StartCoroutine(LoadRoutes());
+            StartCoroutine(SelfTestIfRequested());
+        }
+
+        /// <summary>
+        /// 本機自測：-selftest &lt;輸出目錄&gt; 時自動截圖主選單→自動出發 83 去程→截圖駕駛畫面→結束。
+        /// 一般玩家啟動不帶此參數，完全不影響遊戲。
+        /// </summary>
+        IEnumerator SelfTestIfRequested()
+        {
+            string[] args = System.Environment.GetCommandLineArgs();
+            int idx = System.Array.IndexOf(args, "-selftest");
+            if (idx < 0 || idx + 1 >= args.Length) yield break;
+            string dir = args[idx + 1];
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = 30;
+            System.IO.Directory.CreateDirectory(dir);
+            Debug.Log("[SelfTest] start dir=" + dir + " screen=" + Screen.width + "x" + Screen.height);
+            float waited = 0f;
+            float heartbeat = 0f;
+            while (state != State.Menu && waited < 120f)
+            {
+                waited += Time.deltaTime;
+                heartbeat += Time.deltaTime;
+                if (heartbeat >= 5f)
+                {
+                    heartbeat = 0f;
+                    Debug.Log("[SelfTest] heartbeat frame=" + Time.frameCount
+                              + " state=" + state + " tiles=" + map.LoadedTileCount
+                              + " manifest=" + map.ManifestReady);
+                }
+                yield return null;
+            }
+            yield return new WaitForSeconds(3f); // 等地圖分塊載入
+            Debug.Log("[SelfTest] menu state=" + state + " tiles=" + map.LoadedTileCount
+                      + " manifest=" + map.ManifestReady);
+            System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "menu.ready"), "1");
+            yield return new WaitForSeconds(2f); // 外部截圖
+            StartRoute("bus_83", "outbound");
+            yield return new WaitForSeconds(5f);
+            Debug.Log("[SelfTest] driving state=" + state + " tiles=" + map.LoadedTileCount);
+            System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "driving.ready"), "1");
+            yield return new WaitForSeconds(2f);
+            // 紅線自測：切換捷運、觸發真人廣播載入（log 驗證片段播放）
+            StartRoute("mrt_red", "south_to_north");
+            yield return new WaitForSeconds(4f);
+            announcer.AnnounceMetroNext("R4", "R4 高雄國際機場");
+            yield return new WaitForSeconds(3f);
+            Debug.Log("[SelfTest] metro state=" + state + " tiles=" + map.LoadedTileCount);
+            System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "metro.ready"), "1");
+            yield return new WaitForSeconds(2f);
+            System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "done.txt"),
+                "state=" + state + " tiles=" + map.LoadedTileCount + "\n");
+            Application.Quit();
         }
 
         void BuildEnvironment()
@@ -257,7 +314,16 @@ namespace KaohsiungSim.App
                 tracker.MarkServed();
                 dwellServedTarget = false;
                 if (!tracker.Finished)
-                    announcer.AnnounceNextStop(tracker.TargetStop.DisplayName);
+                {
+                    if (currentRoute.Mode == TransportMode.Metro)
+                    {
+                        announcer.AnnounceMetroNext(
+                            tracker.TargetStop.StationCode,
+                            tracker.TargetStop.DisplayName);
+                        announcer.PreloadMetro(tracker.TargetStop.StationCode);
+                    }
+                    else announcer.AnnounceNextStop(tracker.TargetStop.DisplayName);
+                }
             }
             dwellStopIndex = -1;
             if (state == State.Driving && tracker != null && tracker.Finished)
@@ -297,8 +363,15 @@ namespace KaohsiungSim.App
             if (dwellStopIndex >= 0)
             {
                 StopInfo stop = currentDirection.Stops[dwellStopIndex];
+                bool isMetro = currentRoute.Mode == TransportMode.Metro;
                 if (dwellStopIndex >= currentDirection.Stops.Count - 1)
-                    announcer.AnnounceTerminus(stop.DisplayName);
+                {
+                    if (isMetro) announcer.AnnounceMetroTerminus(
+                        stop.StationCode, stop.DisplayName);
+                    else announcer.AnnounceTerminus(stop.DisplayName);
+                }
+                else if (isMetro)
+                    announcer.AnnounceMetroArriving(stop.StationCode, stop.DisplayName);
                 else
                     announcer.AnnounceArriving(stop.DisplayName);
             }
@@ -323,6 +396,7 @@ namespace KaohsiungSim.App
                 + (currentDirection.Stops.Count - 1) + "\n"
                 + "過站未停：" + tracker.MissedCount + " 站\n"
                 + "載客總人次：" + totalBoarded + "\n"
+                + "久候放棄：" + npc.GaveUpCount + " 人\n"
                 + "乘客滿意度：" + Mathf.RoundToInt(npc.AverageSatisfaction) + " / 100\n"
                 + "行程時間：" + minutes.ToString("0.0") + " 分鐘";
             hud.ShowSummary(text);
@@ -364,17 +438,22 @@ namespace KaohsiungSim.App
 
             float vehicleS = VehicleS();
             float distance = tracker.DistanceToTarget(vehicle.transform.position, vehicleS);
+            int missedIndex = tracker.TargetIndex;
             if (tracker.CheckMissed(vehicle.transform.position, vehicleS))
             {
                 hud.ShowSubtitle("過站未停！乘客不滿意");
-                npc.OnHarshBrake();
+                npc.OnMissedStop(missedIndex);
             }
             // 接近目標站播報（每站一次）
             if (!tracker.Finished && announcedTarget != tracker.TargetIndex
                 && distance < 160f && distance > 30f)
             {
                 announcedTarget = tracker.TargetIndex;
-                announcer.AnnounceNextStop(tracker.TargetStop.DisplayName);
+                if (currentRoute.Mode == TransportMode.Metro)
+                    announcer.AnnounceMetroNext(tracker.TargetStop.StationCode,
+                        tracker.TargetStop.DisplayName);
+                else
+                    announcer.AnnounceNextStop(tracker.TargetStop.DisplayName);
             }
             npc.Tick(vehicle.transform.position, vehicle.DoorWorldPosition,
                 tracker.Finished ? currentDirection.Stops.Count - 1 : tracker.TargetIndex,

@@ -45,12 +45,14 @@ namespace KaohsiungSim.Editor
             if (!File.Exists(ProjectSetup.ScenePath))
                 ProjectSetup.CreateMainScene();
             ProjectSetup.ConfigurePlayerSettings();
+            // 只匯出 Gradle 專案（本機 Gradle daemon 無法啟動，改手動打包）
+            EditorUserBuildSettings.exportAsGoogleAndroidProject = true;
             Directory.CreateDirectory(Path.GetDirectoryName(OutputPath));
 
             var options = new BuildPlayerOptions
             {
                 scenes = new[] { ProjectSetup.ScenePath },
-                locationPathName = OutputPath,
+                locationPathName = "Builds/Android/GradleExport",
                 target = BuildTarget.Android,
                 targetGroup = BuildTargetGroup.Android,
                 options = BuildOptions.None,

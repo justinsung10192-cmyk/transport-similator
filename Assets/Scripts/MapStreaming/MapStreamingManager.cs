@@ -136,7 +136,11 @@ namespace KaohsiungSim.MapStreaming
             {
                 var coord = new TileCoord(x, z);
                 if (!manifest.Tiles.Contains(coord)) continue;
-                if (loaded.ContainsKey(coord) || loading.Contains(coord)) continue;
+                // 已建置/載入中/已排隊建置都不可重複排入，否則同一分塊被反覆
+                // 載入建置、舊 mesh 洩漏，記憶體爆增被系統殺掉（實測 RSS 20 秒衝 3.6GB）。
+                if (loaded.ContainsKey(coord) || loading.Contains(coord)
+                    || pendingJson.ContainsKey(coord) || buildQueue.Contains(coord))
+                    continue;
                 wanted.Add(coord);
             }
             wanted.Sort((a, b) =>
@@ -201,9 +205,13 @@ namespace KaohsiungSim.MapStreaming
                 return;
             }
             if (data == null) return;
+            if (loaded.ContainsKey(coord)) UnloadTile(coord); // 防重複建置洩漏
             TileMeshBuilder.BuiltTile built = TileMeshBuilder.Build(data, transform);
             loaded[coord] = built;
             CollisionWorld.RegisterTile(coord, built.BuildingBounds);
+            if (built.SignCount > 0 || built.TunnelRibs > 0)
+                Debug.Log("[Map] " + coord + " 招牌 " + built.SignCount
+                          + " 面, 隧道環框 " + built.TunnelRibs);
             if (built.SkippedBuildings > 0)
                 Debug.Log("[Map] " + coord + " 淨空略過建築 " + built.SkippedBuildings + " 棟");
         }

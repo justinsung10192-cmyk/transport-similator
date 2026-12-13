@@ -20,8 +20,10 @@ namespace KaohsiungSim.Core
             Tier = Application.isMobilePlatform
                 ? (SystemInfo.systemMemorySize >= 6000 ? QualityTier.MobileHigh : QualityTier.MobileSafe)
                 : QualityTier.Desktop;
+            QualitySettings.vSyncCount = 0; // 避免部分裝置/模擬器 vsync 等待造成畫面凍結
             Application.targetFrameRate = Application.isMobilePlatform ? 60 : -1;
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
+            Application.runInBackground = true;
             Debug.Log("[Bootstrap] platform=" + Application.platform + " tier=" + Tier
                       + " mem=" + SystemInfo.systemMemorySize + "MB gpu=" + SystemInfo.graphicsDeviceName);
         }

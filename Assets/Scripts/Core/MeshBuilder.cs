@@ -13,6 +13,7 @@ namespace KaohsiungSim.Core
     {
         readonly List<Vector3> verts = new List<Vector3>();
         readonly List<Vector3> normals = new List<Vector3>();
+        readonly List<Vector2> uvs = new List<Vector2>();
         readonly List<int> tris = new List<int>();
 
         public int VertexCount { get { return verts.Count; } }
@@ -20,9 +21,26 @@ namespace KaohsiungSim.Core
 
         int AddVert(Vector3 p, Vector3 n)
         {
+            return AddVert(p, n, new Vector2(p.x * 0.1f, p.z * 0.1f));
+        }
+
+        int AddVert(Vector3 p, Vector3 n, Vector2 uv)
+        {
             verts.Add(p);
             normals.Add(n);
+            uvs.Add(uv);
             return verts.Count - 1;
+        }
+
+        /// <summary>帶 UV 的四邊形（建築立面：一格 = 一開間 x 一層樓）。</summary>
+        public void AddQuadUv(Vector3 a, Vector3 b, Vector3 c, Vector3 d,
+            Vector2 ua, Vector2 ub, Vector2 uc, Vector2 ud)
+        {
+            Vector3 n = Vector3.Cross(b - a, d - a).normalized;
+            if (n.sqrMagnitude < 0.5f) n = Vector3.up;
+            int ia = AddVert(a, n, ua), ib = AddVert(b, n, ub), ic = AddVert(c, n, uc), id = AddVert(d, n, ud);
+            AddTri(ia, ib, ic);
+            AddTri(ia, ic, id);
         }
 
         void AddTri(int a, int b, int c)
@@ -107,16 +125,24 @@ namespace KaohsiungSim.Core
             // 統一為逆時針（xz 平面 signed area > 0），牆面法線才朝外
             if (SignedArea(poly) < 0f) poly.Reverse();
             float topY = baseY + height;
+            float uAcc = 0f;
             for (int i = 0; i < poly.Count; i++)
             {
                 Vector2 p0 = poly[i];
                 Vector2 p1 = poly[(i + 1) % poly.Count];
-                if ((p1 - p0).sqrMagnitude < 1e-6f) continue;
+                float edge = (p1 - p0).magnitude;
+                if (edge < 1e-3f) continue;
                 Vector3 a = new Vector3(p0.x, baseY, p0.y);
                 Vector3 b = new Vector3(p1.x, baseY, p1.y);
                 Vector3 c = new Vector3(p1.x, topY, p1.y);
                 Vector3 d = new Vector3(p0.x, topY, p0.y);
-                AddQuad(b, a, d, c); // CCW 佔地 + 左手座標：此順序牆面法線朝外
+                // 立面 UV：u 每 3.2m 一開間、v 每 3m 一層樓（貼圖 repeat）
+                float u0 = uAcc / 3.2f, u1 = (uAcc + edge) / 3.2f;
+                float v0 = baseY / 3f, v1 = topY / 3f;
+                AddQuadUv(b, a, d, c,
+                    new Vector2(u1, v0), new Vector2(u0, v0),
+                    new Vector2(u0, v1), new Vector2(u1, v1));
+                uAcc += edge;
             }
             MeshBuilder roof = roofBuilder ?? this;
             roof.AddFlatPolygon(poly, topY);
@@ -174,6 +200,7 @@ namespace KaohsiungSim.Core
             if (verts.Count > 65535) mesh.indexFormat = IndexFormat.UInt32;
             mesh.SetVertices(verts);
             mesh.SetNormals(normals);
+            mesh.SetUVs(0, uvs);
             mesh.SetTriangles(tris, 0);
             mesh.RecalculateBounds();
             return mesh;

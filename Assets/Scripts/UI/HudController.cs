@@ -76,16 +76,16 @@ namespace KaohsiungSim.UI
 
             // 右下速度 + 資訊
             speedLabel = UiFactory.Label(root, "Speed", "0",
-                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-190f, 330f),
+                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-280f, 330f),
                 new Vector2(340f, 130f), 96, Color.white, TextAnchor.MiddleRight);
             UiFactory.Label(root, "SpeedUnit", "km/h",
-                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-90f, 262f),
+                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-200f, 262f),
                 new Vector2(160f, 50f), 34, new Color(0.8f, 0.85f, 0.9f),
                 TextAnchor.MiddleRight);
             infoLabel = UiFactory.Label(root, "Info", "",
-                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-300f, 440f),
-                new Vector2(560f, 56f), 36, new Color(0.85f, 0.90f, 0.95f),
-                TextAnchor.MiddleRight);
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(310f, -165f),
+                new Vector2(580f, 56f), 36, new Color(0.85f, 0.90f, 0.95f),
+                TextAnchor.MiddleLeft);
             bellLabel = UiFactory.Label(root, "Bell", "下車鈴",
                 new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-150f, 510f),
                 new Vector2(260f, 64f), 40, new Color(1f, 0.45f, 0.40f),
@@ -109,7 +109,7 @@ namespace KaohsiungSim.UI
                 new Vector2(200f, 100f), ButtonBg, Color.white, 40,
                 () => DriveInput.CameraPressed = true);
             UiFactory.TextButton(root, "MenuButton", "選單",
-                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(105f, 300f),
+                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(105f, 170f),
                 new Vector2(170f, 90f), ButtonBg, Color.white, 38,
                 () => DriveInput.MenuPressed = true);
 

@@ -10,12 +10,19 @@ namespace KaohsiungSim.NPC
     /// </summary>
     public enum NpcState { Waiting, Waving, Boarding, Riding, Alighting, Leaving }
 
+    /// <summary>乘客個性：影響步速、耐心、反應台詞與滿意度敏感度。</summary>
+    public enum NpcPersonality { Commuter, Student, Elder, Tourist }
+
     public class NpcAgent : MonoBehaviour
     {
         public NpcState State { get; private set; }
         public float Satisfaction { get; private set; }
         public int BoardStopIndex = -1;
         public int AlightStopIndex = -1;
+        public NpcPersonality Personality { get; private set; }
+        /// <summary>候車耐心（秒），過站未停/久候時消耗，耗盡離開。</summary>
+        public float Patience { get; private set; }
+        public bool GaveUp { get; private set; }
 
         Transform armPivot;
         TextMesh bubble;
@@ -40,6 +47,10 @@ namespace KaohsiungSim.NPC
             go.transform.SetParent(parent, false);
             go.transform.position = position;
             var agent = go.AddComponent<NpcAgent>();
+            agent.Personality = (NpcPersonality)(Mathf.Abs(seed) % 4);
+            agent.Patience = agent.Personality == NpcPersonality.Elder ? 240f
+                : agent.Personality == NpcPersonality.Student ? 150f
+                : agent.Personality == NpcPersonality.Tourist ? 300f : 200f;
             agent.BuildModel(seed);
             agent.Satisfaction = 80f;
             agent.State = NpcState.Waiting;
@@ -66,6 +77,37 @@ namespace KaohsiungSim.NPC
             head.transform.localScale = new Vector3(0.34f, 0.38f, 0.34f);
             DestroyCollider(head);
             head.GetComponent<MeshRenderer>().sharedMaterial = SimMaterials.Get(skin);
+
+            if (Personality == NpcPersonality.Student)
+            {
+                var pack = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                pack.transform.SetParent(transform, false);
+                pack.transform.localPosition = new Vector3(0f, 1.05f, -0.30f);
+                pack.transform.localScale = new Vector3(0.36f, 0.5f, 0.18f);
+                DestroyCollider(pack);
+                pack.GetComponent<MeshRenderer>().sharedMaterial =
+                    SimMaterials.Get(new Color(0.20f, 0.35f, 0.65f));
+            }
+            else if (Personality == NpcPersonality.Tourist)
+            {
+                var hat = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                hat.transform.SetParent(transform, false);
+                hat.transform.localPosition = new Vector3(0f, 1.92f, 0f);
+                hat.transform.localScale = new Vector3(0.52f, 0.05f, 0.52f);
+                DestroyCollider(hat);
+                hat.GetComponent<MeshRenderer>().sharedMaterial =
+                    SimMaterials.Get(new Color(0.92f, 0.85f, 0.55f));
+            }
+            else if (Personality == NpcPersonality.Elder)
+            {
+                var hair = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                hair.transform.SetParent(transform, false);
+                hair.transform.localPosition = new Vector3(0f, 1.82f, -0.03f);
+                hair.transform.localScale = new Vector3(0.36f, 0.30f, 0.36f);
+                DestroyCollider(hair);
+                hair.GetComponent<MeshRenderer>().sharedMaterial =
+                    SimMaterials.Get(new Color(0.88f, 0.88f, 0.88f));
+            }
 
             // 招手臂（右臂，樞紐在肩膀）
             var pivot = new GameObject("ArmPivot");
@@ -131,7 +173,46 @@ namespace KaohsiungSim.NPC
 
         public void OnHarshBraking()
         {
-            Satisfaction = Mathf.Max(0f, Satisfaction - 8f);
+            float hit = Personality == NpcPersonality.Elder ? 14f
+                : Personality == NpcPersonality.Student ? 5f : 8f;
+            Satisfaction = Mathf.Max(0f, Satisfaction - hit);
+        }
+
+        /// <summary>候車計時：回傳 true 表示耐心耗盡放棄搭車。</summary>
+        public bool TickPatience(float dt, bool vehicleNear)
+        {
+            if (GaveUp || (State != NpcState.Waiting && State != NpcState.Waving))
+                return false;
+            Patience -= dt * (vehicleNear ? 0.3f : 1f);
+            if (Patience > 0f) return false;
+            GaveUp = true;
+            Satisfaction = Mathf.Max(0f, Satisfaction - 25f);
+            return true;
+        }
+
+        public string PersonalityLine(string kind)
+        {
+            switch (kind)
+            {
+                case "harsh":
+                    return Personality == NpcPersonality.Elder ? "哎唷，站不穩啦"
+                        : Personality == NpcPersonality.Student ? "嚇死我了"
+                        : Personality == NpcPersonality.Tourist ? "小心一點喔"
+                        : "急煞啦！";
+                case "missed":
+                    return Personality == NpcPersonality.Elder ? "怎麼過站不停…"
+                        : Personality == NpcPersonality.Student ? "欸！我招手了欸"
+                        : Personality == NpcPersonality.Tourist ? "車怎麼開走了？"
+                        : "過站未停！";
+                case "giveup":
+                    return Personality == NpcPersonality.Elder ? "等太久了，先回家"
+                        : "不等了，騎車去";
+                case "thanks":
+                    return Personality == NpcPersonality.Elder ? "謝謝你喔"
+                        : Personality == NpcPersonality.Tourist ? "謝謝，辛苦了"
+                        : "謝謝司機";
+                default: return "謝謝";
+            }
         }
 
         public void OnSmoothStop()
@@ -183,7 +264,8 @@ namespace KaohsiungSim.NPC
                 else
                 {
                     FaceToward(walkTarget);
-                    float speed = 1.45f;
+                    float speed = Personality == NpcPersonality.Elder ? 0.85f
+                        : Personality == NpcPersonality.Student ? 1.75f : 1.45f;
                     Vector3 next = pos + to.normalized * Mathf.Min(dist, speed * dt);
                     next.y = Mathf.Abs(Mathf.Sin(Time.time * 9f + bobPhase)) * 0.045f; // 走路起伏
                     transform.position = next;

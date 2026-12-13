@@ -11,3 +11,8 @@ logs/
 DataPipeline/raw_cache/
 __pycache__/
 *.pyc
+
+# Copyrighted announcement source (do not push)
+Assets/Audio/Source/
+Assets/Audio/Announcements/
+Assets/Resources/Audio/

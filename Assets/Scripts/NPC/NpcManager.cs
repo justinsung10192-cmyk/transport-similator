@@ -14,6 +14,10 @@ namespace KaohsiungSim.NPC
     public class NpcManager : MonoBehaviour
     {
         public int PassengerCount { get { return riders.Count; } }
+        /// <summary>久候放棄搭車人數（結算用）。</summary>
+        public int GaveUpCount { get; private set; }
+        /// <summary>過站未停次數（結算用）。</summary>
+        public int MissedStopCount { get; private set; }
         public bool BellRequested { get; private set; }
 
         RouteDirection direction;
@@ -126,6 +130,34 @@ namespace KaohsiungSim.NPC
                     riderBubbleGo.transform.rotation = Camera.main.transform.rotation;
                 if (riderBubbleTimer <= 0f) riderBubbleGo.SetActive(false);
             }
+            // 候車耐心：久候放棄（氣泡+離開），車輛接近時耐心消耗變慢
+            foreach (KeyValuePair<int, List<NpcAgent>> kv in waitingByStop)
+            {
+                for (int i = kv.Value.Count - 1; i >= 0; i--)
+                {
+                    NpcAgent npc = kv.Value[i];
+                    bool near = kv.Key == targetStopIndex && distanceToTarget < 120f;
+                    if (!npc.TickPatience(Time.deltaTime, near)) continue;
+                    kv.Value.RemoveAt(i);
+                    GaveUpCount++;
+                    RecordSatisfaction(npc.Satisfaction);
+                    npc.ShowBubble(npc.PersonalityLine("giveup"), 3f);
+                    npc.SetState(NpcState.Leaving);
+                    Vector3 away = npc.transform.position
+                        + (npc.transform.position - vehiclePos).normalized * 16f;
+                    away.y = 0f;
+                    leaving.Add(npc);
+                    npc.WalkTo(away, n2 =>
+                    {
+                        leaving.Remove(n2);
+                        Destroy(n2.gameObject);
+                    });
+                }
+            }
+            // 車廂擁擠反應（公車 25 人/捷運 60 人以上，偶爾抱怨）
+            int capacity = mode == TransportMode.Metro ? 60 : 25;
+            if (riders.Count > capacity && Random.value < Time.deltaTime * 0.05f)
+                ShowRiderBubble("好擠喔，往裡面走一點");
             // 按鈴：有乘客要在目標站下車且距離 < 250m
             if (!BellRequested && bellForStop != targetStopIndex)
             {
@@ -206,7 +238,26 @@ namespace KaohsiungSim.NPC
         {
             if (riders.Count == 0) return;
             foreach (NpcAgent rider in riders) rider.OnHarshBraking();
-            ShowRiderBubble(HarshLines[Random.Range(0, HarshLines.Length)]);
+            ShowRiderBubble(riders[Random.Range(0, riders.Count)]
+                .PersonalityLine("harsh"));
+        }
+
+        /// <summary>過站未停：候車者抱怨+耐心大減，車上乘客滿意度下降。</summary>
+        public void OnMissedStop(int stopIndex)
+        {
+            MissedStopCount++;
+            List<NpcAgent> waiting;
+            if (waitingByStop.TryGetValue(stopIndex, out waiting))
+            {
+                foreach (NpcAgent npc in waiting)
+                {
+                    npc.ShowBubble(npc.PersonalityLine("missed"), 3.2f);
+                    npc.TickPatience(60f, false); // 耐心大減，可能直接放棄
+                }
+            }
+            foreach (NpcAgent rider in riders) rider.OnHarshBraking();
+            if (riders.Count > 0)
+                ShowRiderBubble("怎麼過站了？我要下車");
         }
 
         public void OnSmoothArrival()
@@ -214,7 +265,8 @@ namespace KaohsiungSim.NPC
             if (riders.Count == 0) return;
             foreach (NpcAgent rider in riders) rider.OnSmoothStop();
             if (Random.value < 0.6f)
-                ShowRiderBubble(ThanksLines[Random.Range(0, ThanksLines.Length)]);
+                ShowRiderBubble(riders[Random.Range(0, riders.Count)]
+                    .PersonalityLine("thanks"));
         }
 
         void ShowRiderBubble(string text)
