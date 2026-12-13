@@ -24,8 +24,8 @@ namespace KaohsiungSim.Editor
         [MenuItem("KaohsiungSim/Setup Project (Input + URP + Scene)")]
         public static void SetupAll()
         {
-            SetActiveInputHandlingBoth();
-            SetupUrp();
+            SetActiveInputHandlingNew();
+            DisableUrpUseBuiltInRp();
             EnsureShaderMaterials();
             CreateMainScene();
             ConfigurePlayerSettings();
@@ -48,7 +48,7 @@ namespace KaohsiungSim.Editor
             }
         }
 
-        static void SetActiveInputHandlingBoth()
+        static void SetActiveInputHandlingNew()
         {
             // ProjectSettings.asset 的 activeInputHandler: 0=Old, 1=New, 2=Both
             UnityEngine.Object[] assets = AssetDatabase.LoadAllAssetsAtPath(
@@ -63,9 +63,9 @@ namespace KaohsiungSim.Editor
             SerializedProperty prop = serialized.FindProperty("activeInputHandler");
             if (prop != null)
             {
-                prop.intValue = 2;
+                prop.intValue = 1; // New only: Both is not supported on Android
                 serialized.ApplyModifiedProperties();
-                Debug.Log("[Setup] activeInputHandler=2 (Both)");
+                Debug.Log("[Setup] activeInputHandler=1 (New/InputSystem)");
             }
             else
             {
@@ -155,6 +155,24 @@ namespace KaohsiungSim.Editor
             }
         }
 
+        /// <summary>v8 降級：關閉 URP 改用內建 RP，保證安卓/模擬器啟動
+        /// （URP shader variant 與 GameActivity/AppCompat 皆為啟動失敗嫌疑）。</summary>
+        static void DisableUrpUseBuiltInRp()
+        {
+            try
+            {
+                Type graphicsSettings = typeof(UnityEngine.Rendering.GraphicsSettings);
+                PropertyInfo prop = graphicsSettings.GetProperty("defaultRenderPipeline")
+                    ?? graphicsSettings.GetProperty("renderPipelineAsset");
+                if (prop != null && prop.CanWrite)
+                {
+                    prop.SetValue(null, null, null);
+                    Debug.Log("[Setup] Built-in RP (URP disabled for Android compatibility)");
+                }
+            }
+            catch (Exception e) { Debug.LogWarning("[Setup] disable URP failed: " + e.Message); }
+        }
+
         /// <summary>
         /// 建立 Resources/SimLit、SimUnlit 材質資產引用 URP shader，
         /// 並加入 Always Included Shaders，避免 stripEngineCode 剝離後
@@ -164,10 +182,9 @@ namespace KaohsiungSim.Editor
         {
             if (!AssetDatabase.IsValidFolder("Assets/Resources"))
                 AssetDatabase.CreateFolder("Assets", "Resources");
-            EnsureMaterial("Assets/Resources/SimLit.mat",
-                "Universal Render Pipeline/Lit", "Standard");
-            EnsureMaterial("Assets/Resources/SimUnlit.mat",
-                "Universal Render Pipeline/Unlit", "Unlit/Color");
+            // v8: 不再建立 URP 材質（無 URP 管線時 Lit 變體爆炸 36GB）
+            EnsureMaterial("Assets/Resources/SimStandard.mat", "Standard", "Standard");
+            EnsureMaterial("Assets/Resources/SimUnlitColor.mat", "Unlit/Color", "Unlit/Color");
             // 不加 Always Included Shaders：URP Lit 全變體編譯成本極高，
             // Resources 材質引用已足以保留 shader 不被剝離。
             Debug.Log("[Setup] shader 材質已確保");
@@ -236,6 +253,17 @@ namespace KaohsiungSim.Editor
             PlayerSettings.Android.targetArchitectures =
                 AndroidArchitecture.ARM64 | AndroidArchitecture.X86_64;
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.LandscapeLeft;
+            // 強制 OpenGLES3：Vulkan 在雷電等模擬器與部分手機驅動易黑畫面/閃退
+            PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, false);
+            PlayerSettings.SetGraphicsAPIs(BuildTarget.Android,
+                new[] { UnityEngine.Rendering.GraphicsDeviceType.OpenGLES3 });
+            // v8 最大相容：UnityPlayerActivity（非 GameActivity/AppCompat/AndroidX）、
+            // 關 Swappy、關剝離。手動打包漏 AGP 生成的 R 類別曾使 GameActivity 版啟動即崩。
+            PlayerSettings.Android.applicationEntry = AndroidApplicationEntry.Activity;
+            PlayerSettings.Android.optimizedFramePacing = false;
+            PlayerSettings.stripEngineCode = false;
+            PlayerSettings.SetManagedStrippingLevel(
+                BuildTargetGroup.Android, ManagedStrippingLevel.Low);
             EditorUserBuildSettings.buildAppBundle = false; // 直接安裝 APK
         }
     }
