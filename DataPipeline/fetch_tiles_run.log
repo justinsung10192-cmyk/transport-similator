@@ -1,0 +1,45 @@
+route points=1806 selected_tiles=292 fetch_blocks=40 buffer=600m
+[1/40] block_1127_6017 ok elements=659
+[2/40] block_1127_6018 ok elements=513
+[3/40] block_1128_6015 ok elements=425
+[4/40] block_1128_6016 ok elements=880
+[5/40] block_1128_6017 ok elements=1613
+[7/40] block_1129_6015 ok elements=1781
+[6/40] block_1128_6018 ok elements=1688
+[8/40] block_1129_6016 ok elements=1730
+[9/40] block_1129_6017 ok elements=1429
+[10/40] block_1129_6018 ok elements=750
+[11/40] block_1130_6014 ok elements=1243
+[12/40] block_1130_6015 ok elements=3077
+[13/40] block_1130_6016 ok elements=2393
+[15/40] block_1130_6018 ok elements=1018
+[14/40] block_1130_6017 ok elements=2210
+[17/40] block_1131_6015 ok elements=3340
+[16/40] block_1131_6014 ok elements=3115
+[18/40] block_1132_6014 ok elements=2961
+[19/40] block_1132_6015 ok elements=2576
+[20/40] block_1133_6014 ok elements=2493
+[21/40] block_1133_6015 ok elements=2712
+[23/40] block_1134_6014 ok elements=1383
+[22/40] block_1133_6016 ok elements=1267
+[25/40] block_1134_6016 ok elements=1431
+[24/40] block_1134_6015 ok elements=2049
+[26/40] block_1135_6014 ok elements=1712
+[27/40] block_1135_6015 ok elements=801
+[28/40] block_1135_6016 ok elements=770
+[30/40] block_1136_6015 ok elements=1383
+[29/40] block_1136_6014 ok elements=1419
+[31/40] block_1136_6016 ok elements=1377
+[33/40] block_1137_6016 ok elements=660
+[32/40] block_1137_6015 ok elements=947
+[34/40] block_1138_6014 ok elements=385
+[35/40] block_1138_6015 ok elements=648
+[37/40] block_1139_6014 ok elements=2265
+[36/40] block_1138_6016 ok elements=270
+[38/40] block_1139_6015 ok elements=607
+[39/40] block_1140_6014 ok elements=504
+[40/40] block_1140_6015 ok elements=347
+unique features=55714 failed_blocks=0
+emit_tiles=473 dropped_outside_emit_area=13362
+tiles emitted=472 (selected=292) features=42352 {'coastline': 27, 'road': 24009, 'building': 11398, 'transit_node': 1955, 'green': 1500, 'landuse': 2797, 'railway': 450, 'waterway': 93, 'water': 123}
+manifest: /home/hatch/workspace/unity-kaohsiung-sim/Assets/StreamingAssets/Data/MapTiles/manifest.json

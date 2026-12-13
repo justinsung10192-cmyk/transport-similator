@@ -1,0 +1,68 @@
+# 可駕駛雛形（2026-12-13 實作，待 Unity 授權啟用後建置實測）
+
+## 已實作範圍
+
+1. **地圖串流**（MapStreaming）：讀 `StreamingAssets/Data/MapTiles/manifest.json` + tile JSON
+   （Android 用 UnityWebRequest），視野半徑載入（MobileSafe 5×5 / 其餘 7×7 分塊）、
+   超出半徑+1 釋放 mesh 與碰撞註冊；每幀最多建置 1 塊守幀率。
+   道路 ribbon（依 width_m、等級配色、寬路中心虛線）、建築佔地擠出（貼地、道路淨空檢測、
+   高度用 height_m 或 suggested_height_m 估計）、綠地/水體/土地利用平面、軌道（道碴+雙鋼軌）、
+   水道/海岸線、站牌節點柱。同材質合併 mesh、共用材質庫，釋放只銷毀 geometry。
+2. **路線**（Routes）：83 去程 46 站/返程 45 站（含單邊站）、紅線雙向各 25 站解析
+   （directions/stops/path_local_xz 以實檔欄位為準），站牌/車站標誌程序生成，
+   站序追蹤（下一站/距離/到站/過站未停）。
+3. **載具**（Vehicles）：公車自由駕駛（WASD 四鍵、畫面不顯示提示；觸控按鈕抽象介面；
+   建築 AABB 碰撞）、捷運沿 path 行駛（三節編組、加減速/停站/開關門互鎖）、
+   駕駛視角/車外視角切換、程序車體（車輪轉動/轉向、滑動車門）。
+4. **NPC**：站牌候車、車輛接近招手、開門上下車走動、滿意度、
+   急煞抱怨/平穩道謝/按鈴下車以文字氣泡呈現。
+5. **HUD/選單**（UI）：下一站、距離、速度、導航箭頭、開關門/視角/選單按鈕、
+   播報字幕、行程結算；主選單選 83 去/返、紅線雙向，含 ODbL 標註。
+6. **Editor**：`KaohsiungSim/Setup Project`（Active Input Handling=Both、URP 資產建立、
+   主場景自動組裝、Android 設定）、`KaohsiungSim/Build Android APK`、
+   `KaohsiungSim/Run Data Self Test`。
+
+## 誠實標註 / 已知限制
+
+- 本機無 dotnet/mcs，僅以 `tools/check_csharp.py` 做括號平衡、asmdef 依賴、
+  禁用 API 與資料契約靜態自檢；**不取代 Unity 編譯**，授權後第一步先編譯修錯。
+- URP 資產以反射建立（避免編譯期綁死 API）；若建立失敗，材質自動退回內建管線
+  Standard，遊戲仍可跑但光影品質較低，需在 Editor 確認 Graphics 設定。
+- 中文字型用系統動態字型（Android Noto Sans CJK）；TMP 預設字型無 CJK 故未用。
+- 建築高度 89% 為未知估計（suggested_height_m），立面/招牌/騎樓未做；
+  地形全平面 y=0；捷運地下/高架段貼地行駛；碰撞為建築 AABB 近似。
+- 語音播報目前只有字幕，真人錄音待使用者提供後以 AnnouncementPlayer.RegisterClip 掛入。
+- 套件名 `com.kaohsiungsim.app` 為雛形佔位。
+- Addressables 預下載分包尚未接入（雛形直接讀 StreamingAssets 核心走廊包）。
+
+## 授權啟用後建置步驟
+
+```bash
+# 1. 靜態自檢（可選）
+python3 tools/check_csharp.py
+
+# 2. 資料自檢（Editor 內以執行時解析器驗證站數/manifest/tile 建置）
+Unity -batchmode -nographics -quit -projectPath . \
+  -executeMethod KaohsiungSim.Editor.DataSelfTest.RunBatch \
+  -logFile Logs/selftest.log
+
+# 3. 建 Android APK（內含 Setup：Input/URP/場景/PlayerSettings）
+Unity -batchmode -nographics -quit -projectPath . -buildTarget Android \
+  -executeMethod KaohsiungSim.Editor.BuildAndroid.BuildApkBatch \
+  -logFile Logs/build-android.log
+# 輸出：Builds/Android/KaohsiungSim.apk
+
+# 4. 安裝實測（USB 偵錯）
+adb install -r Builds/Android/KaohsiungSim.apk
+```
+
+首次以 Editor 開啟專案會自動生成 .meta 檔；若 URP 未生效，
+手動確認 Project Settings > Graphics > Default Render Pipeline
+指向 `Assets/Settings/UniversalRenderPipelineAsset.asset`，
+以及 Player > Active Input Handling = Both。
+
+## 資料來源
+
+- OpenStreetMap / Overpass API（ODbL，© OpenStreetMap contributors），
+  擷取與欄位說明見 `DataPipeline/README.md`。
+- 路線站序以 OSM relation 為準（83 去 46/返 45、紅線 25/25 已與規格核對）。
