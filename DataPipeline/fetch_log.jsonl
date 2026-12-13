@@ -226,3 +226,111 @@
 {"at": "2026-12-13T12:57:18+08:00", "cache_key": "block_1129_6019", "result": "ok", "endpoint": "https://overpass-api.de/api/interpreter", "attempt": 1, "seconds": 43.0, "bytes": 625938, "elements": 435, "osm_timestamp": "2026-12-13T04:56:02Z"}
 {"at": "2026-12-13T12:57:58+08:00", "cache_key": "block_1131_6014", "result": "cache_hit", "elements": 3115}
 {"at": "2026-12-13T12:57:58+08:00", "cache_key": "block_1131_6015", "result": "cache_hit", "elements": 3340}
+{"at": "2026-12-13T19:26:32+08:00", "cache_key": "block_1131_6018", "result": "cache_hit", "elements": 1692}
+{"at": "2026-12-13T19:26:32+08:00", "cache_key": "block_1131_6017", "result": "cache_hit", "elements": 2399}
+{"at": "2026-12-13T19:26:32+08:00", "cache_key": "block_1131_6019", "result": "cache_hit", "elements": 1123}
+{"at": "2026-12-13T19:26:32+08:00", "cache_key": "block_1132_6016", "result": "cache_hit", "elements": 1792}
+{"at": "2026-12-13T19:26:32+08:00", "cache_key": "block_1132_6018", "result": "cache_hit", "elements": 1012}
+{"at": "2026-12-13T19:26:32+08:00", "cache_key": "block_1132_6017", "result": "cache_hit", "elements": 1233}
+{"at": "2026-12-13T19:26:34+08:00", "cache_key": "block_1132_6020", "result": "fail", "endpoint": "https://overpass-api.de/api/interpreter", "attempt": 1, "seconds": 0.8, "error": "HTTPError: HTTP Error 502: Bad Gateway"}
+{"at": "2026-12-13T19:26:43+08:00", "cache_key": "block_1132_6019", "result": "fail", "endpoint": "https://maps.mail.ru/osm/tools/overpass/api/interpreter", "attempt": 1, "seconds": 10.7, "error": "IncompleteRead: IncompleteRead(392712 bytes read)"}
+{"at": "2026-12-13T19:26:54+08:00", "cache_key": "block_1132_6020", "result": "fail", "endpoint": "https://maps.mail.ru/osm/tools/overpass/api/interpreter", "attempt": 2, "seconds": 15.3, "error": "IncompleteRead: IncompleteRead(425522 bytes read)"}
+{"at": "2026-12-13T19:27:05+08:00", "cache_key": "block_1132_6020", "result": "fail", "endpoint": "https://overpass-api.de/api/interpreter", "attempt": 3, "seconds": 0.7, "error": "HTTPError: HTTP Error 502: Bad Gateway"}
+{"at": "2026-12-13T19:27:22+08:00", "cache_key": "block_1132_6020", "result": "fail", "endpoint": "https://maps.mail.ru/osm/tools/overpass/api/interpreter", "attempt": 4, "seconds": 1.8, "error": "RemoteDisconnected: Remote end closed connection without response"}
+{"at": "2026-12-13T19:27:40+08:00", "cache_key": "block_1132_6019", "result": "fail", "endpoint": "https://overpass-api.de/api/interpreter", "attempt": 2, "seconds": 51.9, "error": "HTTPError: HTTP Error 504: Gateway Timeout"}
+{"at": "2026-12-13T19:27:43+08:00", "cache_key": "block_1132_6020", "result": "fail", "endpoint": "https://overpass-api.de/api/interpreter", "attempt": 5, "seconds": 0.6, "error": "HTTPError: HTTP Error 502: Bad Gateway"}
+{"at": "2026-12-13T19:28:19+08:00", "cache_key": "block_1132_6019", "result": "fail", "endpoint": "https://maps.mail.ru/osm/tools/overpass/api/interpreter", "attempt": 3, "seconds": 28.7, "error": "HTTPError: HTTP Error 504: Gateway Timeout"}
+{"at": "2026-12-13T19:28:21+08:00", "cache_key": "block_1132_6020", "result": "fail", "endpoint": "https://maps.mail.ru/osm/tools/overpass/api/interpreter", "attempt": 6, "seconds": 13.6, "error": "IncompleteRead: IncompleteRead(425522 bytes read)"}
+{"at": "2026-12-13T19:28:21+08:00", "cache_key": "block_1133_6016", "result": "cache_hit", "elements": 1267}
+{"at": "2026-12-13T19:28:23+08:00", "cache_key": "block_1133_6017", "result": "fail", "endpoint": "https://overpass-api.de/api/interpreter", "attempt": 1, "seconds": 1.0, "error": "HTTPError: HTTP Error 502: Bad Gateway"}
+{"at": "2026-12-13T19:28:30+08:00", "cache_key": "block_1133_6017", "result": "fail", "endpoint": "https://maps.mail.ru/osm/tools/overpass/api/interpreter", "attempt": 2, "seconds": 1.4, "error": "HTTPError: HTTP Error 504: Gateway Time-out"}
+{"at": "2026-12-13T19:29:16+08:00", "cache_key": "block_1132_6019", "result": "ok", "endpoint": "https://overpass-api.de/api/interpreter", "attempt": 4, "seconds": 42.2, "bytes": 517329, "elements": 689, "osm_timestamp": "2026-12-13T11:27:21Z"}
+{"at": "2026-12-13T19:29:17+08:00", "cache_key": "block_1133_6018", "result": "fail", "endpoint": "https://maps.mail.ru/osm/tools/overpass/api/interpreter", "attempt": 1, "seconds": 1.3, "error": "HTTPError: HTTP Error 504: Gateway Time-out"}
+{"at": "2026-12-13T19:29:23+08:00", "cache_key": "block_1133_6017", "result": "ok", "endpoint": "https://overpass-api.de/api/interpreter", "attempt": 3, "seconds": 42.9, "bytes": 688095, "elements": 802, "osm_timestamp": "2026-12-13T11:27:21Z"}
+{"at": "2026-12-13T19:29:23+08:00", "cache_key": "block_1133_6018", "result": "fail", "endpoint": "https://overpass-api.de/api/interpreter", "attempt": 2, "seconds": 0.8, "error": "HTTPError: HTTP Error 502: Bad Gateway"}
+{"at": "2026-12-13T19:29:24+08:00", "cache_key": "block_1133_6019", "result": "fail", "endpoint": "https://overpass-api.de/api/interpreter", "attempt": 1, "seconds": 0.7, "error": "HTTPError: HTTP Error 502: Bad Gateway"}
+{"at": "2026-12-13T19:29:44+08:00", "cache_key": "block_1133_6019", "result": "fail", "endpoint": "https://maps.mail.ru/osm/tools/overpass/api/interpreter", "attempt": 2, "seconds": 15.0, "error": "IncompleteRead: IncompleteRead(294436 bytes read)"}
+{"at": "2026-12-13T19:29:49+08:00", "cache_key": "block_1133_6018", "result": "fail", "endpoint": "https://maps.mail.ru/osm/tools/overpass/api/interpreter", "attempt": 3, "seconds": 15.9, "error": "IncompleteRead: IncompleteRead(425522 bytes read)"}
+{"at": "2026-12-13T19:30:33+08:00", "cache_key": "block_1133_6019", "result": "ok", "endpoint": "https://overpass-api.de/api/interpreter", "attempt": 3, "seconds": 39.0, "bytes": 359415, "elements": 356, "osm_timestamp": "2026-12-13T11:29:24Z"}
+{"at": "2026-12-13T19:30:35+08:00", "cache_key": "block_1133_6020", "result": "fail", "endpoint": "https://maps.mail.ru/osm/tools/overpass/api/interpreter", "attempt": 1, "seconds": 1.5, "error": "HTTPError: HTTP Error 504: Gateway Time-out"}
+{"at": "2026-12-13T19:30:41+08:00", "cache_key": "block_1133_6020", "result": "fail", "endpoint": "https://overpass-api.de/api/interpreter", "attempt": 2, "seconds": 0.7, "error": "HTTPError: HTTP Error 502: Bad Gateway"}
+{"at": "2026-12-13T19:30:43+08:00", "cache_key": "block_1133_6018", "result": "ok", "endpoint": "https://overpass-api.de/api/interpreter", "attempt": 4, "seconds": 38.6, "bytes": 539400, "elements": 663, "osm_timestamp": "2026-12-13T11:29:24Z"}
+{"at": "2026-12-13T19:30:43+08:00", "cache_key": "block_1134_6015", "result": "cache_hit", "elements": 2049}
+{"at": "2026-12-13T19:30:43+08:00", "cache_key": "block_1134_6016", "result": "cache_hit", "elements": 1431}
+{"at": "2026-12-13T19:31:10+08:00", "cache_key": "block_1133_6020", "result": "ok", "endpoint": "https://maps.mail.ru/osm/tools/overpass/api/interpreter", "attempt": 3, "seconds": 19.8, "bytes": 429780, "elements": 473, "osm_timestamp": "2026-12-13T11:29:24Z"}
+{"at": "2026-12-13T19:31:20+08:00", "cache_key": "block_1134_6017", "result": "ok", "endpoint": "https://overpass-api.de/api/interpreter", "attempt": 1, "seconds": 36.6, "bytes": 766775, "elements": 978, "osm_timestamp": "2026-12-13T11:30:28Z"}
+{"at": "2026-12-13T19:31:24+08:00", "cache_key": "block_1134_6018", "result": "ok", "endpoint": "https://maps.mail.ru/osm/tools/overpass/api/interpreter", "attempt": 1, "seconds": 14.0, "bytes": 300214, "elements": 279, "osm_timestamp": "2026-12-13T11:30:28Z"}
+{"at": "2026-12-13T19:31:24+08:00", "cache_key": "block_1135_6016", "result": "cache_hit", "elements": 770}
+{"at": "2026-12-13T19:32:10+08:00", "cache_key": "block_1134_6019", "result": "ok", "endpoint": "https://overpass-api.de/api/interpreter", "attempt": 1, "seconds": 48.7, "bytes": 156880, "elements": 98, "osm_timestamp": "2026-12-13T11:30:28Z"}
+{"at": "2026-12-13T19:32:15+08:00", "cache_key": "block_1135_6017", "result": "ok", "endpoint": "https://overpass-api.de/api/interpreter", "attempt": 1, "seconds": 49.5, "bytes": 499314, "elements": 601, "osm_timestamp": "2026-12-13T11:30:28Z"}
+{"at": "2026-12-13T19:32:17+08:00", "cache_key": "block_1135_6019", "result": "fail", "endpoint": "https://overpass-api.de/api/interpreter", "attempt": 1, "seconds": 1.0, "error": "HTTPError: HTTP Error 502: Bad Gateway"}
+{"at": "2026-12-13T19:32:23+08:00", "cache_key": "block_1135_6018", "result": "fail", "endpoint": "https://maps.mail.ru/osm/tools/overpass/api/interpreter", "attempt": 1, "seconds": 12.6, "error": "IncompleteRead: IncompleteRead(261668 bytes read)"}
+{"at": "2026-12-13T19:32:23+08:00", "cache_key": "block_1135_6019", "result": "fail", "endpoint": "https://maps.mail.ru/osm/tools/overpass/api/interpreter", "attempt": 2, "seconds": 1.4, "error": "RemoteDisconnected: Remote end closed connection without response"}
+{"at": "2026-12-13T19:33:01+08:00", "cache_key": "block_1135_6018", "result": "ok", "endpoint": "https://overpass-api.de/api/interpreter", "attempt": 2, "seconds": 33.7, "bytes": 402475, "elements": 266, "osm_timestamp": "2026-12-13T11:31:29Z"}
+{"at": "2026-12-13T19:33:02+08:00", "cache_key": "block_1136_6013", "result": "cache_hit", "elements": 546}
+{"at": "2026-12-13T19:33:02+08:00", "cache_key": "block_1136_6014", "result": "cache_hit", "elements": 1419}
+{"at": "2026-12-13T19:33:02+08:00", "cache_key": "block_1136_6015", "result": "cache_hit", "elements": 1383}
+{"at": "2026-12-13T19:33:02+08:00", "cache_key": "block_1136_6016", "result": "cache_hit", "elements": 1377}
+{"at": "2026-12-13T19:33:02+08:00", "cache_key": "block_1136_6017", "result": "cache_hit", "elements": 678}
+{"at": "2026-12-13T19:33:04+08:00", "cache_key": "block_1136_6018", "result": "fail", "endpoint": "https://overpass-api.de/api/interpreter", "attempt": 1, "seconds": 1.0, "error": "HTTPError: HTTP Error 502: Bad Gateway"}
+{"at": "2026-12-13T19:33:10+08:00", "cache_key": "block_1136_6018", "result": "fail", "endpoint": "https://maps.mail.ru/osm/tools/overpass/api/interpreter", "attempt": 2, "seconds": 1.3, "error": "HTTPError: HTTP Error 504: Gateway Time-out"}
+{"at": "2026-12-13T19:33:10+08:00", "cache_key": "block_1135_6019", "result": "ok", "endpoint": "https://overpass-api.de/api/interpreter", "attempt": 3, "seconds": 36.6, "bytes": 363779, "elements": 245, "osm_timestamp": "2026-12-13T11:31:29Z"}
+{"at": "2026-12-13T19:33:12+08:00", "cache_key": "block_1136_6019", "result": "fail", "endpoint": "https://maps.mail.ru/osm/tools/overpass/api/interpreter", "attempt": 1, "seconds": 1.7, "error": "HTTPError: HTTP Error 504: Gateway Time-out"}
+{"at": "2026-12-13T19:33:50+08:00", "cache_key": "block_1136_6019", "result": "ok", "endpoint": "https://overpass-api.de/api/interpreter", "attempt": 2, "seconds": 33.6, "bytes": 337486, "elements": 237, "osm_timestamp": "2026-12-13T11:32:33Z"}
+{"at": "2026-12-13T19:33:59+08:00", "cache_key": "block_1136_6018", "result": "ok", "endpoint": "https://overpass-api.de/api/interpreter", "attempt": 3, "seconds": 39.0, "bytes": 437393, "elements": 372, "osm_timestamp": "2026-12-13T11:32:33Z"}
+{"at": "2026-12-13T19:34:00+08:00", "cache_key": "block_1137_6013", "result": "fail", "endpoint": "https://maps.mail.ru/osm/tools/overpass/api/interpreter", "attempt": 1, "seconds": 1.3, "error": "HTTPError: HTTP Error 504: Gateway Time-out"}
+{"at": "2026-12-13T19:34:06+08:00", "cache_key": "block_1137_6013", "result": "fail", "endpoint": "https://overpass-api.de/api/interpreter", "attempt": 2, "seconds": 1.0, "error": "HTTPError: HTTP Error 502: Bad Gateway"}
+{"at": "2026-12-13T19:34:18+08:00", "cache_key": "block_1137_6013", "result": "fail", "endpoint": "https://maps.mail.ru/osm/tools/overpass/api/interpreter", "attempt": 3, "seconds": 1.5, "error": "RemoteDisconnected: Remote end closed connection without response"}
+{"at": "2026-12-13T19:34:33+08:00", "cache_key": "block_1136_6020", "result": "ok", "endpoint": "https://overpass-api.de/api/interpreter", "attempt": 1, "seconds": 41.8, "bytes": 487661, "elements": 457, "osm_timestamp": "2026-12-13T11:33:34Z"}
+{"at": "2026-12-13T19:35:17+08:00", "cache_key": "block_1137_6013", "result": "ok", "endpoint": "https://overpass-api.de/api/interpreter", "attempt": 4, "seconds": 44.0, "bytes": 360228, "elements": 414, "osm_timestamp": "2026-12-13T11:33:34Z"}
+{"at": "2026-12-13T19:35:17+08:00", "cache_key": "block_1137_6015", "result": "cache_hit", "elements": 947}
+{"at": "2026-12-13T19:35:17+08:00", "cache_key": "block_1137_6016", "result": "cache_hit", "elements": 660}
+{"at": "2026-12-13T19:35:18+08:00", "cache_key": "block_1138_6013", "result": "fail", "endpoint": "https://maps.mail.ru/osm/tools/overpass/api/interpreter", "attempt": 1, "seconds": 1.4, "error": "HTTPError: HTTP Error 504: Gateway Time-out"}
+{"at": "2026-12-13T19:35:24+08:00", "cache_key": "block_1138_6013", "result": "fail", "endpoint": "https://overpass-api.de/api/interpreter", "attempt": 2, "seconds": 0.7, "error": "HTTPError: HTTP Error 502: Bad Gateway"}
+{"at": "2026-12-13T19:35:30+08:00", "cache_key": "block_1137_6014", "result": "fail", "endpoint": "https://overpass-api.de/api/interpreter", "attempt": 1, "seconds": 55.9, "error": "HTTPError: HTTP Error 429: Too Many Requests"}
+{"at": "2026-12-13T19:35:36+08:00", "cache_key": "block_1138_6013", "result": "fail", "endpoint": "https://maps.mail.ru/osm/tools/overpass/api/interpreter", "attempt": 3, "seconds": 1.5, "error": "RemoteDisconnected: Remote end closed connection without response"}
+{"at": "2026-12-13T19:36:11+08:00", "cache_key": "block_1131_6018", "result": "cache_hit", "elements": 1692}
+{"at": "2026-12-13T19:36:11+08:00", "cache_key": "block_1131_6017", "result": "cache_hit", "elements": 2399}
+{"at": "2026-12-13T19:36:12+08:00", "cache_key": "block_1131_6019", "result": "cache_hit", "elements": 1123}
+{"at": "2026-12-13T19:36:12+08:00", "cache_key": "block_1132_6016", "result": "cache_hit", "elements": 1792}
+{"at": "2026-12-13T19:36:12+08:00", "cache_key": "block_1132_6017", "result": "cache_hit", "elements": 1233}
+{"at": "2026-12-13T19:36:12+08:00", "cache_key": "block_1132_6018", "result": "cache_hit", "elements": 1012}
+{"at": "2026-12-13T19:36:12+08:00", "cache_key": "block_1132_6019", "result": "cache_hit", "elements": 689}
+{"at": "2026-12-13T19:36:12+08:00", "cache_key": "block_1133_6016", "result": "cache_hit", "elements": 1267}
+{"at": "2026-12-13T19:36:12+08:00", "cache_key": "block_1133_6017", "result": "cache_hit", "elements": 802}
+{"at": "2026-12-13T19:36:12+08:00", "cache_key": "block_1133_6018", "result": "cache_hit", "elements": 663}
+{"at": "2026-12-13T19:36:12+08:00", "cache_key": "block_1133_6019", "result": "cache_hit", "elements": 356}
+{"at": "2026-12-13T19:36:12+08:00", "cache_key": "block_1133_6020", "result": "cache_hit", "elements": 473}
+{"at": "2026-12-13T19:36:12+08:00", "cache_key": "block_1134_6015", "result": "cache_hit", "elements": 2049}
+{"at": "2026-12-13T19:36:12+08:00", "cache_key": "block_1134_6016", "result": "cache_hit", "elements": 1431}
+{"at": "2026-12-13T19:36:12+08:00", "cache_key": "block_1134_6017", "result": "cache_hit", "elements": 978}
+{"at": "2026-12-13T19:36:12+08:00", "cache_key": "block_1134_6018", "result": "cache_hit", "elements": 279}
+{"at": "2026-12-13T19:36:12+08:00", "cache_key": "block_1134_6019", "result": "cache_hit", "elements": 98}
+{"at": "2026-12-13T19:36:12+08:00", "cache_key": "block_1135_6016", "result": "cache_hit", "elements": 770}
+{"at": "2026-12-13T19:36:12+08:00", "cache_key": "block_1135_6017", "result": "cache_hit", "elements": 601}
+{"at": "2026-12-13T19:36:12+08:00", "cache_key": "block_1135_6018", "result": "cache_hit", "elements": 266}
+{"at": "2026-12-13T19:36:12+08:00", "cache_key": "block_1135_6019", "result": "cache_hit", "elements": 245}
+{"at": "2026-12-13T19:36:12+08:00", "cache_key": "block_1136_6013", "result": "cache_hit", "elements": 546}
+{"at": "2026-12-13T19:36:12+08:00", "cache_key": "block_1136_6014", "result": "cache_hit", "elements": 1419}
+{"at": "2026-12-13T19:36:13+08:00", "cache_key": "block_1136_6015", "result": "cache_hit", "elements": 1383}
+{"at": "2026-12-13T19:36:13+08:00", "cache_key": "block_1136_6016", "result": "cache_hit", "elements": 1377}
+{"at": "2026-12-13T19:36:13+08:00", "cache_key": "block_1136_6017", "result": "cache_hit", "elements": 678}
+{"at": "2026-12-13T19:36:13+08:00", "cache_key": "block_1136_6018", "result": "cache_hit", "elements": 372}
+{"at": "2026-12-13T19:36:13+08:00", "cache_key": "block_1136_6019", "result": "cache_hit", "elements": 237}
+{"at": "2026-12-13T19:36:13+08:00", "cache_key": "block_1136_6020", "result": "cache_hit", "elements": 457}
+{"at": "2026-12-13T19:36:13+08:00", "cache_key": "block_1137_6013", "result": "cache_hit", "elements": 414}
+{"at": "2026-12-13T19:36:14+08:00", "cache_key": "block_1132_6020", "result": "fail", "endpoint": "https://overpass-api.de/api/interpreter", "attempt": 1, "seconds": 1.0, "error": "HTTPError: HTTP Error 502: Bad Gateway"}
+{"at": "2026-12-13T19:36:15+08:00", "cache_key": "block_1137_6014", "result": "fail", "endpoint": "https://overpass-api.de/api/interpreter", "attempt": 1, "seconds": 0.8, "error": "HTTPError: HTTP Error 502: Bad Gateway"}
+{"at": "2026-12-13T19:36:21+08:00", "cache_key": "block_1132_6020", "result": "fail", "endpoint": "https://maps.mail.ru/osm/tools/overpass/api/interpreter", "attempt": 2, "seconds": 2.2, "error": "HTTPError: HTTP Error 504: Gateway Time-out"}
+{"at": "2026-12-13T19:36:21+08:00", "cache_key": "block_1137_6014", "result": "fail", "endpoint": "https://maps.mail.ru/osm/tools/overpass/api/interpreter", "attempt": 2, "seconds": 1.7, "error": "HTTPError: HTTP Error 504: Gateway Time-out"}
+{"at": "2026-12-13T19:37:01+08:00", "cache_key": "block_1137_6014", "result": "ok", "endpoint": "https://overpass-api.de/api/interpreter", "attempt": 3, "seconds": 30.0, "bytes": 254978, "elements": 302, "osm_timestamp": "2026-12-13T11:35:35Z"}
+{"at": "2026-12-13T19:37:01+08:00", "cache_key": "block_1137_6015", "result": "cache_hit", "elements": 947}
+{"at": "2026-12-13T19:37:01+08:00", "cache_key": "block_1132_6020", "result": "ok", "endpoint": "https://overpass-api.de/api/interpreter", "attempt": 3, "seconds": 30.3, "bytes": 651890, "elements": 812, "osm_timestamp": "2026-12-13T11:35:35Z"}
+{"at": "2026-12-13T19:37:01+08:00", "cache_key": "block_1137_6016", "result": "cache_hit", "elements": 660}
+{"at": "2026-12-13T19:37:01+08:00", "cache_key": "block_1138_6014", "result": "cache_hit", "elements": 385}
+{"at": "2026-12-13T19:37:01+08:00", "cache_key": "block_1138_6015", "result": "cache_hit", "elements": 648}
+{"at": "2026-12-13T19:37:01+08:00", "cache_key": "block_1138_6016", "result": "cache_hit", "elements": 270}
+{"at": "2026-12-13T19:37:26+08:00", "cache_key": "block_1138_6013", "result": "fail", "endpoint": "https://maps.mail.ru/osm/tools/overpass/api/interpreter", "attempt": 1, "seconds": 24.3, "error": "HTTPError: HTTP Error 504: Gateway Timeout"}
+{"at": "2026-12-13T19:37:31+08:00", "cache_key": "block_1138_6013", "result": "fail", "endpoint": "https://overpass-api.de/api/interpreter", "attempt": 2, "seconds": 0.8, "error": "HTTPError: HTTP Error 502: Bad Gateway"}
+{"at": "2026-12-13T19:37:43+08:00", "cache_key": "block_1138_6013", "result": "fail", "endpoint": "https://maps.mail.ru/osm/tools/overpass/api/interpreter", "attempt": 3, "seconds": 2.1, "error": "HTTPError: HTTP Error 504: Gateway Time-out"}
+{"at": "2026-12-13T19:38:40+08:00", "cache_key": "block_1138_6013", "result": "ok", "endpoint": "https://overpass-api.de/api/interpreter", "attempt": 4, "seconds": 41.6, "bytes": 339841, "elements": 324, "osm_timestamp": "2026-12-13T11:37:35Z"}
