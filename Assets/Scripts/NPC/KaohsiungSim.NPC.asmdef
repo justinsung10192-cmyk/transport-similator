@@ -1,0 +1,10 @@
+{
+  "name": "KaohsiungSim.NPC",
+  "rootNamespace": "KaohsiungSim.NPC",
+  "references": [
+    "KaohsiungSim.Core",
+    "KaohsiungSim.Routes",
+    "KaohsiungSim.MapStreaming"
+  ],
+  "autoReferenced": true
+}

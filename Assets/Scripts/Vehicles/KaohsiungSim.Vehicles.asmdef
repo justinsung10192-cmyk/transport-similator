@@ -1,0 +1,10 @@
+{
+  "name": "KaohsiungSim.Vehicles",
+  "rootNamespace": "KaohsiungSim.Vehicles",
+  "references": [
+    "KaohsiungSim.Core",
+    "KaohsiungSim.Routes",
+    "KaohsiungSim.MapStreaming"
+  ],
+  "autoReferenced": true
+}

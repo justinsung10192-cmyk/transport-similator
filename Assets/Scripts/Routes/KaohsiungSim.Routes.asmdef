@@ -1,0 +1,8 @@
+{
+  "name": "KaohsiungSim.Routes",
+  "rootNamespace": "KaohsiungSim.Routes",
+  "references": [
+    "KaohsiungSim.Core"
+  ],
+  "autoReferenced": true
+}

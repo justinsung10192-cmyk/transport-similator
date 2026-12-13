@@ -1,0 +1,1 @@
+{"autoReferenced":true,"includePlatforms":["Editor"],"name":"KaohsiungSim.Editor","references":["KaohsiungSim.App","KaohsiungSim.Core","KaohsiungSim.Routes","KaohsiungSim.MapStreaming"],"rootNamespace":"KaohsiungSim.Editor"}

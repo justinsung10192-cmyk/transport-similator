@@ -1,0 +1,87 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace KaohsiungSim.MapStreaming
+{
+    /// <summary>
+    /// 輕量碰撞世界：已載入分塊的建築 AABB（xz 平面）註冊於此，
+    /// 公車自由駕駛時做圓 vs AABB 推擠。AABB 是佔地多邊形的近似（旋轉建築會略大），
+    /// 雛形可接受；精細化階段可改多邊形碰撞。分塊釋放時同步註銷。
+    /// </summary>
+    public static class CollisionWorld
+    {
+        struct Box { public float MinX, MaxX, MinZ, MaxZ; }
+
+        static readonly Dictionary<TileCoord, List<Box>> ByTile =
+            new Dictionary<TileCoord, List<Box>>();
+
+        public static void RegisterTile(TileCoord coord, List<Bounds> buildingBounds)
+        {
+            var boxes = new List<Box>(buildingBounds.Count);
+            foreach (Bounds b in buildingBounds)
+            {
+                boxes.Add(new Box
+                {
+                    MinX = b.min.x, MaxX = b.max.x,
+                    MinZ = b.min.z, MaxZ = b.max.z,
+                });
+            }
+            ByTile[coord] = boxes;
+        }
+
+        public static void UnregisterTile(TileCoord coord)
+        {
+            ByTile.Remove(coord);
+        }
+
+        public static void Clear() { ByTile.Clear(); }
+
+        /// <summary>
+        /// 圓形（xz）與附近建築推擠：回傳修正後位置，hit 表示有碰撞。
+        /// 只查圓心所在與相鄰分塊，成本與全圖規模無關。
+        /// </summary>
+        public static Vector3 ResolveCircle(Vector3 pos, float radius, out bool hit)
+        {
+            hit = false;
+            TileCoord center = TileCoord.FromWorld(pos);
+            for (int tx = center.X - 1; tx <= center.X + 1; tx++)
+            for (int tz = center.Z - 1; tz <= center.Z + 1; tz++)
+            {
+                List<Box> boxes;
+                if (!ByTile.TryGetValue(new TileCoord(tx, tz), out boxes)) continue;
+                for (int i = 0; i < boxes.Count; i++)
+                {
+                    Box b = boxes[i];
+                    float closestX = Mathf.Clamp(pos.x, b.MinX, b.MaxX);
+                    float closestZ = Mathf.Clamp(pos.z, b.MinZ, b.MaxZ);
+                    float dx = pos.x - closestX;
+                    float dz = pos.z - closestZ;
+                    float distSq = dx * dx + dz * dz;
+                    if (distSq >= radius * radius) continue;
+                    hit = true;
+                    if (distSq > 1e-6f)
+                    {
+                        float dist = Mathf.Sqrt(distSq);
+                        pos.x = closestX + dx / dist * radius;
+                        pos.z = closestZ + dz / dist * radius;
+                    }
+                    else
+                    {
+                        // 圓心在盒內：沿最小穿透軸推出
+                        float pushLeft = pos.x - b.MinX + radius;
+                        float pushRight = b.MaxX - pos.x + radius;
+                        float pushBack = pos.z - b.MinZ + radius;
+                        float pushFwd = b.MaxZ - pos.z + radius;
+                        float min = Mathf.Min(Mathf.Min(pushLeft, pushRight),
+                                              Mathf.Min(pushBack, pushFwd));
+                        if (min == pushLeft) pos.x = b.MinX - radius;
+                        else if (min == pushRight) pos.x = b.MaxX + radius;
+                        else if (min == pushBack) pos.z = b.MinZ - radius;
+                        else pos.z = b.MaxZ + radius;
+                    }
+                }
+            }
+            return pos;
+        }
+    }
+}

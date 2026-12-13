@@ -1,0 +1,206 @@
+using KaohsiungSim.Core;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace KaohsiungSim.UI
+{
+    /// <summary>HUD 狀態（App 每幀填入，UI 只負責顯示）。</summary>
+    public struct HudState
+    {
+        public string RouteLabel;
+        public string NextStop;
+        public float DistanceM;
+        public float SpeedKmh;
+        public bool DoorsOpen;
+        public bool InStopZone;
+        public int PassengerCount;
+        public float Satisfaction;
+        public bool Bell;
+        public float ArrowAngleDeg; // 0 = 正前方，順時針為正
+        public bool ShowArrow;
+    }
+
+    /// <summary>
+    /// 簡潔路況優先 HUD：頂部下一站、右下速度、導航箭頭、開關門/視角/選單按鈕、
+    /// 觸控駕駛按鈕（轉向左下、油門煞車右下）、播報字幕、結算面板。
+    /// 畫面不顯示鍵盤提示（使用者規格）。
+    /// </summary>
+    public class HudController : MonoBehaviour
+    {
+        Text routeLabel, nextStopLabel, distanceLabel, speedLabel, infoLabel;
+        Text subtitleLabel, doorButtonLabel, bellLabel;
+        RectTransform arrowRect;
+        Image doorButtonImage;
+        GameObject summaryPanel;
+        Text summaryText;
+        float subtitleTimer;
+        Canvas canvas;
+
+        static readonly Color PanelBg = new Color(0.05f, 0.07f, 0.10f, 0.62f);
+        static readonly Color ButtonBg = new Color(0.10f, 0.13f, 0.18f, 0.55f);
+
+        public void Build()
+        {
+            canvas = UiFactory.CreateCanvas("HUD", 10);
+            canvas.transform.SetParent(transform, false);
+            Transform root = canvas.transform;
+
+            // 頂部資訊列
+            UiFactory.Panel(root, "TopBar", new Vector2(0f, 1f), new Vector2(1f, 1f),
+                new Vector2(0f, -52f), new Vector2(0f, 104f), PanelBg);
+            routeLabel = UiFactory.Label(root, "Route", "",
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(300f, -52f),
+                new Vector2(560f, 90f), 40, new Color(1f, 0.85f, 0.35f),
+                TextAnchor.MiddleLeft);
+            nextStopLabel = UiFactory.Label(root, "NextStop", "",
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -52f),
+                new Vector2(900f, 90f), 52, Color.white);
+            distanceLabel = UiFactory.Label(root, "Distance", "",
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-330f, -52f),
+                new Vector2(620f, 90f), 44, new Color(0.75f, 0.90f, 1f),
+                TextAnchor.MiddleRight);
+
+            // 導航箭頭（頂部中央下方）
+            RectTransform arrowHolder = UiFactory.Rect(root, "ArrowHolder",
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -175f), new Vector2(110f, 110f));
+            UiFactory.Panel(arrowHolder, "Bg", Vector2.zero, Vector2.one,
+                Vector2.zero, Vector2.zero, PanelBg);
+            arrowRect = UiFactory.Rect(arrowHolder, "Arrow",
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, new Vector2(84f, 84f));
+            var arrowImage = arrowRect.gameObject.AddComponent<Image>();
+            arrowImage.sprite = UiFactory.ArrowSprite;
+            arrowImage.color = new Color(0.45f, 0.95f, 0.55f);
+            arrowImage.raycastTarget = false;
+
+            // 右下速度 + 資訊
+            speedLabel = UiFactory.Label(root, "Speed", "0",
+                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-190f, 330f),
+                new Vector2(340f, 130f), 96, Color.white, TextAnchor.MiddleRight);
+            UiFactory.Label(root, "SpeedUnit", "km/h",
+                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-90f, 262f),
+                new Vector2(160f, 50f), 34, new Color(0.8f, 0.85f, 0.9f),
+                TextAnchor.MiddleRight);
+            infoLabel = UiFactory.Label(root, "Info", "",
+                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-300f, 440f),
+                new Vector2(560f, 56f), 36, new Color(0.85f, 0.90f, 0.95f),
+                TextAnchor.MiddleRight);
+            bellLabel = UiFactory.Label(root, "Bell", "下車鈴",
+                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-150f, 510f),
+                new Vector2(260f, 64f), 40, new Color(1f, 0.45f, 0.40f),
+                TextAnchor.MiddleRight);
+            bellLabel.gameObject.SetActive(false);
+
+            // 字幕（播報常駐字幕）
+            subtitleLabel = UiFactory.Label(root, "Subtitle", "",
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 86f),
+                new Vector2(1300f, 70f), 44, new Color(1f, 0.97f, 0.85f));
+
+            // 功能按鈕（右上側排，避開頂部列）
+            Button doorButton = UiFactory.TextButton(root, "DoorButton", "開門",
+                new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-120f, 90f),
+                new Vector2(200f, 120f), new Color(0.16f, 0.45f, 0.25f, 0.80f),
+                Color.white, 46, () => DriveInput.DoorPressed = true);
+            doorButtonImage = doorButton.GetComponent<Image>();
+            doorButtonLabel = doorButton.GetComponentInChildren<Text>();
+            UiFactory.TextButton(root, "CameraButton", "視角",
+                new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-120f, -60f),
+                new Vector2(200f, 100f), ButtonBg, Color.white, 40,
+                () => DriveInput.CameraPressed = true);
+            UiFactory.TextButton(root, "MenuButton", "選單",
+                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(105f, 300f),
+                new Vector2(170f, 90f), ButtonBg, Color.white, 38,
+                () => DriveInput.MenuPressed = true);
+
+            // 觸控駕駛：左下轉向、右下油門/煞車
+            TouchHoldButton.Create(root, "SteerLeft", "◀",
+                TouchHoldButton.Channel.SteerLeft,
+                new Vector2(0f, 0f), new Vector2(140f, 170f),
+                new Vector2(220f, 240f), ButtonBg);
+            TouchHoldButton.Create(root, "SteerRight", "▶",
+                TouchHoldButton.Channel.SteerRight,
+                new Vector2(0f, 0f), new Vector2(390f, 170f),
+                new Vector2(220f, 240f), ButtonBg);
+            TouchHoldButton.Create(root, "Brake", "煞車",
+                TouchHoldButton.Channel.Brake,
+                new Vector2(1f, 0f), new Vector2(-390f, 150f),
+                new Vector2(220f, 200f), new Color(0.55f, 0.18f, 0.16f, 0.60f));
+            TouchHoldButton.Create(root, "Throttle", "油門",
+                TouchHoldButton.Channel.Throttle,
+                new Vector2(1f, 0f), new Vector2(-140f, 170f),
+                new Vector2(220f, 240f), new Color(0.16f, 0.45f, 0.25f, 0.60f));
+
+            BuildSummary(root);
+            gameObject.SetActive(false);
+        }
+
+        void BuildSummary(Transform root)
+        {
+            RectTransform panel = UiFactory.Rect(root, "Summary",
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, new Vector2(980f, 680f));
+            var bg = panel.gameObject.AddComponent<Image>();
+            bg.color = new Color(0.06f, 0.08f, 0.12f, 0.94f);
+            summaryPanel = panel.gameObject;
+            UiFactory.Label(panel, "Title", "行程結算",
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -70f),
+                new Vector2(800f, 90f), 58, new Color(1f, 0.85f, 0.35f));
+            summaryText = UiFactory.Label(panel, "Body", "",
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 30f),
+                new Vector2(860f, 420f), 42, Color.white);
+            UiFactory.TextButton(panel, "BackButton", "回主選單",
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 80f),
+                new Vector2(420f, 110f), new Color(0.16f, 0.45f, 0.25f, 0.95f),
+                Color.white, 46, () => DriveInput.MenuPressed = true);
+            summaryPanel.SetActive(false);
+        }
+
+        public void Show() { gameObject.SetActive(true); }
+        public void Hide()
+        {
+            gameObject.SetActive(false);
+            DriveInput.ResetTouch();
+        }
+
+        public void ShowSubtitle(string text, float seconds = 4f)
+        {
+            subtitleLabel.text = text;
+            subtitleTimer = seconds;
+        }
+
+        public void ShowSummary(string text)
+        {
+            summaryText.text = text;
+            summaryPanel.SetActive(true);
+        }
+
+        public void HideSummary() { summaryPanel.SetActive(false); }
+
+        public void Apply(HudState state)
+        {
+            routeLabel.text = state.RouteLabel ?? "";
+            nextStopLabel.text = state.NextStop ?? "";
+            distanceLabel.text = state.DistanceM >= 1000f
+                ? (state.DistanceM / 1000f).ToString("0.00") + " km"
+                : Mathf.RoundToInt(Mathf.Max(0f, state.DistanceM)) + " m";
+            speedLabel.text = Mathf.RoundToInt(state.SpeedKmh).ToString();
+            infoLabel.text = "乘客 " + state.PassengerCount
+                             + "　滿意度 " + Mathf.RoundToInt(state.Satisfaction);
+            bellLabel.gameObject.SetActive(state.Bell);
+            doorButtonLabel.text = state.DoorsOpen ? "關門" : "開門";
+            doorButtonImage.color = state.DoorsOpen
+                ? new Color(0.60f, 0.35f, 0.12f, 0.85f)
+                : state.InStopZone
+                    ? new Color(0.20f, 0.70f, 0.32f, 0.90f)
+                    : new Color(0.16f, 0.45f, 0.25f, 0.80f);
+            arrowRect.gameObject.SetActive(state.ShowArrow);
+            arrowRect.localRotation = Quaternion.Euler(0f, 0f, -state.ArrowAngleDeg);
+            if (subtitleTimer > 0f)
+            {
+                subtitleTimer -= Time.deltaTime;
+                if (subtitleTimer <= 0f) subtitleLabel.text = "";
+            }
+        }
+    }
+}

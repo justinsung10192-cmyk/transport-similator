@@ -1,0 +1,8 @@
+{
+  "name": "KaohsiungSim.MapStreaming",
+  "rootNamespace": "KaohsiungSim.MapStreaming",
+  "references": [
+    "KaohsiungSim.Core"
+  ],
+  "autoReferenced": true
+}

@@ -1,0 +1,8 @@
+{
+  "name": "KaohsiungSim.Platform",
+  "rootNamespace": "KaohsiungSim.Platform",
+  "references": [
+    "KaohsiungSim.Core"
+  ],
+  "autoReferenced": true
+}

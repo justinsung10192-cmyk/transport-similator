@@ -1,0 +1,8 @@
+{
+  "name": "KaohsiungSim.Audio",
+  "rootNamespace": "KaohsiungSim.Audio",
+  "references": [
+    "KaohsiungSim.Core"
+  ],
+  "autoReferenced": true
+}
