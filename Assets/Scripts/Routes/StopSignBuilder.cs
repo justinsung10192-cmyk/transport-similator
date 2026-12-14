@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using KaohsiungSim.Core;
 using UnityEngine;
 
@@ -7,9 +8,33 @@ namespace KaohsiungSim.Routes
     /// 站牌/車站標誌程序生成：公車站牌（桿+牌面+站名，朝向來車方向，行進方向右側站點座標）
     /// 與捷運站標誌（月台邊條+站碼站名牌）。站名用系統動態字型 TextMesh。
     /// 一個方向最多 46 面站牌，逐面生成可接受；銷毀 root 即整組釋放。
+    /// v9：公車候車亭（遮棚/座椅/背板/資訊牌/垃圾桶，依站序確定性分完整亭與
+    /// 簡易遮棚座椅）與紅線月台座椅，全部寫入依材質分桶的合併 mesh
+    /// （整個方向僅多約 6 個 mesh，不逐站新增 GameObject）。
+    /// 候車亭位置為程序近似：站牌 local +x 朝路面、-x 為路側後方，亭體沿
+    /// 路向（local z）錯開站牌避免遮擋牌面；無人行道寬度/建築淨空資料，
+    /// 窄路側可能與建築重疊，誠實標註待實機檢視。
     /// </summary>
     public static class StopSignBuilder
     {
+        sealed class MergedBucket
+        {
+            public MeshBuilder Builder = new MeshBuilder();
+            public Material Material;
+            public bool CastShadow;
+        }
+
+        /// <summary>root 銷毀時一併銷毀合併 mesh，避免換路線時洩漏。</summary>
+        sealed class MergedMeshCleanup : MonoBehaviour
+        {
+            public Mesh[] Meshes;
+            void OnDestroy()
+            {
+                if (Meshes == null) return;
+                foreach (Mesh mesh in Meshes)
+                    if (mesh != null) Destroy(mesh);
+            }
+        }
         public static GameObject Build(RouteDirection direction, TransportMode mode, Transform parent)
         {
             var root = new GameObject("StopSigns_" + direction.Key);
@@ -19,6 +44,17 @@ namespace KaohsiungSim.Routes
                                       : new Color(0.15f, 0.45f, 0.30f);
             Material poleMat = SimMaterials.Get(poleColor);
             Material boardMat = SimMaterials.Get(new Color(0.96f, 0.96f, 0.94f));
+
+            // v9 合併分桶（候車亭/月台座椅共用）
+            var merged = new Dictionary<string, MergedBucket>
+            {
+                { "shelter_frame", new MergedBucket { Material = SimMaterials.Get(new Color(0.28f, 0.36f, 0.34f), false, 0.4f), CastShadow = true } },
+                { "shelter_roof", new MergedBucket { Material = SimMaterials.Get(new Color(0.62f, 0.70f, 0.68f), false, 0.35f), CastShadow = true } },
+                { "shelter_glass", new MergedBucket { Material = SimMaterials.Get(new Color(0.50f, 0.64f, 0.70f), false, 0.7f) } },
+                { "shelter_bench", new MergedBucket { Material = SimMaterials.Get(new Color(0.55f, 0.40f, 0.27f)) } },
+                { "shelter_panel", new MergedBucket { Material = boardMat } },
+                { "shelter_stripe", new MergedBucket { Material = poleMat } },
+            };
 
             for (int i = 0; i < direction.Stops.Count; i++)
             {
@@ -70,9 +106,136 @@ namespace KaohsiungSim.Routes
                         new Vector3(0f, poleHeight - boardH * 0.85f, 0.05f),
                         0.14f, new Color(0.35f, 0.35f, 0.38f));
 
-                if (isMetro) BuildMetroStation(sign.transform, stop);
+                // 合併幾何用世界座標：yaw 與站牌朝向一致
+                // （站牌 local +x 朝路面、-x 路側後方、z 沿路向，見類別註解）
+                float yaw = forward.sqrMagnitude > 0.01f
+                    ? Mathf.Atan2(-forward.x, -forward.z) * Mathf.Rad2Deg : 0f;
+                if (isMetro)
+                {
+                    BuildMetroStation(sign.transform, stop);
+                    BuildMetroBenches(merged, stop.Position, yaw);
+                }
+                else
+                {
+                    BuildBusShelter(merged, stop, yaw);
+                }
             }
+
+            // 輸出合併 mesh（每材質一個 GameObject）
+            var meshes = new List<Mesh>();
+            foreach (KeyValuePair<string, MergedBucket> kv in merged)
+            {
+                Mesh mesh = kv.Value.Builder.Build("StopFurniture_" + kv.Key);
+                if (mesh == null) continue;
+                meshes.Add(mesh);
+                var go = new GameObject(kv.Key);
+                go.transform.SetParent(root.transform, false);
+                go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var renderer = go.AddComponent<MeshRenderer>();
+                renderer.sharedMaterial = kv.Value.Material;
+                renderer.shadowCastingMode = kv.Value.CastShadow
+                    ? UnityEngine.Rendering.ShadowCastingMode.On
+                    : UnityEngine.Rendering.ShadowCastingMode.Off;
+                renderer.receiveShadows = true;
+            }
+            root.AddComponent<MergedMeshCleanup>().Meshes = meshes.ToArray();
             return root;
+        }
+
+        /// <summary>把站牌 local 座標的盒寫入合併分桶（世界座標）。</summary>
+        static void MergedBox(Dictionary<string, MergedBucket> merged, string key,
+            Vector3 origin, float yaw, Vector3 localPos, Vector3 size)
+        {
+            Vector3 center = origin + Quaternion.Euler(0f, yaw, 0f) * localPos;
+            merged[key].Builder.AddBox(center, size, yaw);
+        }
+
+        /// <summary>
+        /// 公車候車亭（近似）：依站序雜湊約 65% 完整亭（遮棚+背/側板+座椅+
+        /// 資訊牌），其餘簡易遮棚+座椅；皆附垃圾桶。亭體沿 local z 錯開站牌，
+        /// 深度約 2.4m 往路側後方（-x）。
+        /// </summary>
+        static void BuildBusShelter(Dictionary<string, MergedBucket> merged,
+            StopInfo stop, float yaw)
+        {
+            Vector3 origin = stop.Position;
+            bool full = (stop.Seq * 37 + 11) % 100 < 65;
+            if (full)
+            {
+                float zc = 3.6f; // 亭中心沿路向錯開，避免遮擋站牌牌面
+                foreach (float dz in new[] { -2.6f, 2.6f })
+                {
+                    MergedBox(merged, "shelter_frame", origin, yaw,
+                        new Vector3(-2.15f, 1.25f, zc + dz), new Vector3(0.12f, 2.5f, 0.12f));
+                    MergedBox(merged, "shelter_frame", origin, yaw,
+                        new Vector3(-0.15f, 1.25f, zc + dz), new Vector3(0.12f, 2.5f, 0.12f));
+                    MergedBox(merged, "shelter_frame", origin, yaw,
+                        new Vector3(-1.75f, 0.28f, zc + dz * 0.7f), new Vector3(0.42f, 0.56f, 0.10f));
+                }
+                MergedBox(merged, "shelter_roof", origin, yaw,
+                    new Vector3(-1.15f, 2.62f, zc), new Vector3(2.7f, 0.14f, 6.0f));
+                MergedBox(merged, "shelter_stripe", origin, yaw,
+                    new Vector3(0.16f, 2.48f, zc), new Vector3(0.08f, 0.28f, 6.0f));
+                MergedBox(merged, "shelter_glass", origin, yaw,
+                    new Vector3(-2.15f, 1.35f, zc), new Vector3(0.06f, 1.7f, 5.2f));
+                MergedBox(merged, "shelter_glass", origin, yaw,
+                    new Vector3(-1.15f, 1.35f, zc - 2.6f), new Vector3(2.0f, 1.7f, 0.06f));
+                MergedBox(merged, "shelter_bench", origin, yaw,
+                    new Vector3(-1.75f, 0.58f, zc), new Vector3(0.5f, 0.09f, 4.4f));
+                MergedBox(merged, "shelter_bench", origin, yaw,
+                    new Vector3(-2.02f, 0.95f, zc), new Vector3(0.08f, 0.45f, 4.4f));
+                // 資訊牌（亭端、朝路面）
+                MergedBox(merged, "shelter_panel", origin, yaw,
+                    new Vector3(-0.55f, 1.45f, zc + 2.95f), new Vector3(0.08f, 1.5f, 1.1f));
+                MergedBox(merged, "shelter_stripe", origin, yaw,
+                    new Vector3(-0.49f, 2.05f, zc + 2.95f), new Vector3(0.04f, 0.3f, 1.1f));
+                AddBin(merged, origin, yaw, new Vector3(-0.4f, 0f, zc + 3.4f));
+            }
+            else
+            {
+                float zc = 2.2f;
+                foreach (float dz in new[] { -1.4f, 1.4f })
+                {
+                    MergedBox(merged, "shelter_frame", origin, yaw,
+                        new Vector3(-1.5f, 1.22f, zc + dz), new Vector3(0.11f, 2.45f, 0.11f));
+                    MergedBox(merged, "shelter_frame", origin, yaw,
+                        new Vector3(-1.25f, 0.28f, zc + dz * 0.75f), new Vector3(0.4f, 0.56f, 0.1f));
+                }
+                MergedBox(merged, "shelter_roof", origin, yaw,
+                    new Vector3(-0.85f, 2.5f, zc), new Vector3(1.7f, 0.12f, 3.4f));
+                MergedBox(merged, "shelter_bench", origin, yaw,
+                    new Vector3(-1.25f, 0.58f, zc), new Vector3(0.45f, 0.09f, 2.6f));
+                AddBin(merged, origin, yaw, new Vector3(-0.35f, 0f, zc + 2.1f));
+            }
+        }
+
+        static void AddBin(Dictionary<string, MergedBucket> merged,
+            Vector3 origin, float yaw, Vector3 localPos)
+        {
+            Vector3 center = origin + Quaternion.Euler(0f, yaw, 0f) * localPos;
+            merged["shelter_frame"].Builder.AddCylinder(
+                new Vector3(center.x, 0f, center.z), 0.26f, 0.72f, 7);
+        }
+
+        /// <summary>紅線月台座椅（近似）：兩側月台各 2 張，靠牆側、避開月台門節奏中心。</summary>
+        static void BuildMetroBenches(Dictionary<string, MergedBucket> merged,
+            Vector3 origin, float yaw)
+        {
+            foreach (float side in new[] { -4.8f, 4.8f })
+            {
+                float benchX = side + (side > 0f ? 1.05f : -1.05f);
+                float backX = benchX + (side > 0f ? 0.3f : -0.3f);
+                foreach (float z in new[] { -14f, 14f })
+                {
+                    // 月台面 y=0.9（見 BuildMetroStation），椅面高出約 0.45m
+                    MergedBox(merged, "shelter_bench", origin, yaw,
+                        new Vector3(benchX, 1.35f, z), new Vector3(0.55f, 0.10f, 3.2f));
+                    MergedBox(merged, "shelter_bench", origin, yaw,
+                        new Vector3(backX, 1.75f, z), new Vector3(0.09f, 0.5f, 3.2f));
+                    MergedBox(merged, "shelter_frame", origin, yaw,
+                        new Vector3(benchX, 1.12f, z), new Vector3(0.45f, 0.45f, 0.18f));
+                }
+            }
         }
 
         /// <summary>

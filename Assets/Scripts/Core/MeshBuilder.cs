@@ -193,6 +193,32 @@ namespace KaohsiungSim.Core
             }
         }
 
+        /// <summary>
+        /// 低多邊形樹冠/圓頂：上下雙錐（bipyramid），segments 預設 7。
+        /// center 為中段環中心，halfHeight 為環到頂/底尖的距離。
+        /// 每棵樹冠 2*segments 個三角形，合併進分塊 mesh 守 draw call。
+        /// </summary>
+        public void AddCanopy(Vector3 center, float radius, float halfHeight, int segments = 7)
+        {
+            if (radius <= 0f || halfHeight <= 0f || segments < 3) return;
+            Vector3 top = center + Vector3.up * halfHeight;
+            Vector3 bottom = center - Vector3.up * halfHeight;
+            for (int i = 0; i < segments; i++)
+            {
+                float a0 = i * Mathf.PI * 2f / segments;
+                float a1 = (i + 1) * Mathf.PI * 2f / segments;
+                Vector3 p0 = center + new Vector3(Mathf.Cos(a0) * radius, 0f, Mathf.Sin(a0) * radius);
+                Vector3 p1 = center + new Vector3(Mathf.Cos(a1) * radius, 0f, Mathf.Sin(a1) * radius);
+                // winding 使法線朝外（Unity 左手座標，與 AddCylinder 一致）
+                Vector3 nTop = Vector3.Cross(p0 - p1, top - p1).normalized;
+                if (nTop.sqrMagnitude < 0.5f) nTop = Vector3.up;
+                AddTri(AddVert(p1, nTop), AddVert(p0, nTop), AddVert(top, nTop));
+                Vector3 nBot = Vector3.Cross(p1 - p0, bottom - p0).normalized;
+                if (nBot.sqrMagnitude < 0.5f) nBot = Vector3.down;
+                AddTri(AddVert(p0, nBot), AddVert(p1, nBot), AddVert(bottom, nBot));
+            }
+        }
+
         public Mesh Build(string name)
         {
             if (IsEmpty) return null;

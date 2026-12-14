@@ -36,6 +36,13 @@ namespace KaohsiungSim.Core
                 litShader = Shader.Find("Universal Render Pipeline/Lit");
             if (urp && unlitShader == null)
                 unlitShader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (!urp)
+            {
+                Material stdMat = Resources.Load<Material>("SimStandard");
+                Material ucMat = Resources.Load<Material>("SimUnlitColor");
+                if (stdMat != null) litShader = stdMat.shader;
+                if (ucMat != null) unlitShader = ucMat.shader;
+            }
             if (litShader == null) litShader = Shader.Find("Standard");
             if (unlitShader == null) unlitShader = Shader.Find("Unlit/Color");
             if (litShader == null) litShader = unlitShader;
@@ -160,29 +167,68 @@ namespace KaohsiungSim.Core
     /// <summary>全域配色（台灣市區近似色，精細化階段再依查證調整）。</summary>
     public static class SimPalette
     {
-        public static readonly Color Ground = new Color(0.52f, 0.55f, 0.48f);
-        public static readonly Color RoadMajor = new Color(0.23f, 0.23f, 0.25f);
-        public static readonly Color RoadMinor = new Color(0.32f, 0.32f, 0.34f);
-        public static readonly Color RoadPath = new Color(0.72f, 0.70f, 0.66f);
+        // v10 去過曝：舊配色在日光+環境光下整片洗成米白（v9 截圖證據），
+        // 地面/路面/人行道拉開明度階，市區地面改灰綠混凝土色。
+        public static readonly Color Ground = new Color(0.20f, 0.24f, 0.19f);
+        public static readonly Color RoadMajor = new Color(0.15f, 0.15f, 0.17f);
+        public static readonly Color RoadMinor = new Color(0.22f, 0.22f, 0.24f);
+        public static readonly Color RoadPath = new Color(0.36f, 0.34f, 0.31f);
         public static readonly Color RoadMarking = new Color(0.95f, 0.93f, 0.85f);
-        public static readonly Color Sidewalk = new Color(0.78f, 0.77f, 0.74f);
-        public static readonly Color Green = new Color(0.35f, 0.58f, 0.32f);
-        public static readonly Color GreenDark = new Color(0.25f, 0.47f, 0.27f);
+        public static readonly Color Sidewalk = new Color(0.38f, 0.37f, 0.35f);
+        public static readonly Color Curb = new Color(0.30f, 0.29f, 0.28f);
+        public static readonly Color CenterYellow = new Color(0.92f, 0.72f, 0.16f);
+        public static readonly Color CurbRed = new Color(0.78f, 0.16f, 0.14f);
+        public static readonly Color Green = new Color(0.14f, 0.32f, 0.13f);
+        public static readonly Color GreenDark = new Color(0.09f, 0.24f, 0.11f);
         public static readonly Color Water = new Color(0.20f, 0.45f, 0.65f);
-        public static readonly Color LandResidential = new Color(0.68f, 0.65f, 0.57f);
-        public static readonly Color LandCommercial = new Color(0.70f, 0.60f, 0.55f);
-        public static readonly Color LandIndustrial = new Color(0.66f, 0.66f, 0.68f);
-        public static readonly Color LandFarm = new Color(0.62f, 0.72f, 0.45f);
+        public static readonly Color LandResidential = new Color(0.32f, 0.30f, 0.25f);
+        public static readonly Color LandCommercial = new Color(0.34f, 0.28f, 0.24f);
+        public static readonly Color LandIndustrial = new Color(0.30f, 0.30f, 0.32f);
+        public static readonly Color LandFarm = new Color(0.30f, 0.44f, 0.18f);
         public static readonly Color RailBallast = new Color(0.45f, 0.43f, 0.40f);
         public static readonly Color RailSteel = new Color(0.75f, 0.77f, 0.80f);
-        public static readonly Color Roof = new Color(0.45f, 0.42f, 0.40f);
+        public static readonly Color Roof = new Color(0.24f, 0.22f, 0.21f);
+        // v9 街道家具/屋頂細節（近似色，非逐處查證）
+        public static readonly Color TreeTrunk = new Color(0.36f, 0.27f, 0.20f);
+        public static readonly Color TreePit = new Color(0.55f, 0.50f, 0.42f);
+        public static readonly Color LampPole = new Color(0.30f, 0.34f, 0.33f);
+        public static readonly Color LampHead = new Color(0.92f, 0.88f, 0.70f);
+        public static readonly Color RoofTrim = new Color(0.46f, 0.44f, 0.41f);
+        public static readonly Color WaterTank = new Color(0.78f, 0.81f, 0.83f);
+
+        static readonly Color[] TreeCanopies =
+        {
+            new Color(0.24f, 0.48f, 0.24f), new Color(0.30f, 0.55f, 0.27f),
+            new Color(0.20f, 0.42f, 0.26f),
+        };
+
+        public static Color TreeCanopy(int variant)
+        {
+            int i = variant % TreeCanopies.Length;
+            if (i < 0) i += TreeCanopies.Length;
+            return TreeCanopies[i];
+        }
+
+        static readonly Color[] SheetMetal =
+        {
+            new Color(0.45f, 0.58f, 0.66f), // 藍灰鐵皮
+            new Color(0.62f, 0.45f, 0.36f), // 鏽色鐵皮
+            new Color(0.70f, 0.71f, 0.69f), // 銀灰鐵皮
+        };
+
+        public static Color SheetMetalRoof(int variant)
+        {
+            int i = variant % SheetMetal.Length;
+            if (i < 0) i += SheetMetal.Length;
+            return SheetMetal[i];
+        }
 
         static readonly Color[] BuildingWalls =
         {
-            new Color(0.85f, 0.80f, 0.72f), new Color(0.78f, 0.72f, 0.66f),
-            new Color(0.82f, 0.76f, 0.70f), new Color(0.70f, 0.72f, 0.74f),
-            new Color(0.86f, 0.78f, 0.68f), new Color(0.74f, 0.68f, 0.62f),
-            new Color(0.80f, 0.82f, 0.80f), new Color(0.88f, 0.84f, 0.78f),
+            new Color(0.55f, 0.48f, 0.40f), new Color(0.46f, 0.40f, 0.34f),
+            new Color(0.52f, 0.45f, 0.39f), new Color(0.40f, 0.43f, 0.46f),
+            new Color(0.57f, 0.47f, 0.37f), new Color(0.43f, 0.37f, 0.32f),
+            new Color(0.50f, 0.53f, 0.50f), new Color(0.60f, 0.55f, 0.48f),
         };
 
         /// <summary>依 OSM id 雜湊決定牆面色，同一棟每次載入顏色一致。</summary>

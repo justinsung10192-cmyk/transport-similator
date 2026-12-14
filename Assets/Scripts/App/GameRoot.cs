@@ -49,9 +49,15 @@ namespace KaohsiungSim.App
 
         void Awake()
         {
+            BootDiagnostics.Step("scene loaded, GameRoot.Awake");
+            try
+            {
             GameBootstrap.Initialize();
+            BootDiagnostics.Step("bootstrap ok tier=" + GameBootstrap.Tier);
             BuildEnvironment();
+            BootDiagnostics.Step("environment ok");
             BuildUi();
+            BootDiagnostics.Step("ui ok");
             map = gameObject.AddComponent<MapStreamingManager>();
             bool selfTest = System.Array.IndexOf(
                 System.Environment.GetCommandLineArgs(), "-selftest") >= 0;
@@ -61,8 +67,15 @@ namespace KaohsiungSim.App
             map.SetFocusPosition(MenuCenter);
             announcer = gameObject.AddComponent<AnnouncementPlayer>();
             announcer.Subtitle += text => hud.ShowSubtitle(text);
+            BootDiagnostics.Step("map init, loading routes...");
             StartCoroutine(LoadRoutes());
             StartCoroutine(SelfTestIfRequested());
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogError("[GameRoot] Awake 例外: " + e);
+                BootDiagnostics.Step("AWAKE EXCEPTION: " + e.Message);
+            }
         }
 
         /// <summary>
@@ -135,15 +148,15 @@ namespace KaohsiungSim.App
             Light sun = sunGo.AddComponent<Light>();
             sun.type = LightType.Directional;
             sun.color = new Color(1f, 0.96f, 0.88f);
-            sun.intensity = 1.15f;
+            sun.intensity = 1.0f; // v10 去過曝（v9 截圖地面/路面洗白）
             sun.shadows = GameBootstrap.Tier == GameBootstrap.QualityTier.MobileSafe
                 ? LightShadows.Hard : LightShadows.Soft;
             QualitySettings.shadowDistance =
                 GameBootstrap.Tier == GameBootstrap.QualityTier.MobileSafe ? 180f : 340f;
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.62f, 0.72f, 0.85f);
-            RenderSettings.ambientEquatorColor = new Color(0.55f, 0.55f, 0.50f);
-            RenderSettings.ambientGroundColor = new Color(0.35f, 0.33f, 0.30f);
+            RenderSettings.ambientSkyColor = new Color(0.48f, 0.58f, 0.72f);
+            RenderSettings.ambientEquatorColor = new Color(0.42f, 0.42f, 0.38f);
+            RenderSettings.ambientGroundColor = new Color(0.26f, 0.25f, 0.22f);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
             RenderSettings.fogColor = new Color(0.70f, 0.80f, 0.90f);
@@ -183,6 +196,7 @@ namespace KaohsiungSim.App
             if (routes.Count < 2)
             {
                 menu.SetStatus("路線資料載入失敗：" + error);
+                BootDiagnostics.Step("ROUTE LOAD FAILED: " + error);
                 yield break;
             }
             // 等 manifest 就緒再開放選單（地圖可串流才出發）
@@ -193,6 +207,7 @@ namespace KaohsiungSim.App
                 yield return null;
             }
             state = State.Menu;
+            BootDiagnostics.MarkReady();
             menu.SetInteractable(true);
             menu.SetStatus(map.ManifestReady
                 ? "選擇路線開始駕駛（地圖分塊 " + map.LoadedTileCount + " 已載入）"
