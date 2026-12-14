@@ -141,3 +141,10 @@ adb install -r Builds/Android/KaohsiungSim.apk
 - pack_apk_v11.sh 已備（versionCode 11/2.0），授權恢復後依序：
   Linux 建置→自測截圖（menu/driving/metro-v11）→Android export→打包→上傳。
 - 未驗證：v11 編譯、斑馬線實際畫面、真機啟動/觸控/幀率/廣播發聲。
+- **已完成（2026-12-14 授權恢復後）**：Linux 建置成功、自測截圖
+  menu/driving/metro-v11 無例外（斑馬線臂數 log 正常、driving 圖可見
+  路口白條）、Android Gradle 匯出成功、手動打包 v11 APK
+  （versionCode 11/2.0、96MB、sha256 398ec68e…）上傳交付；
+  GitHub 已同步（commit cd722737，含先前未推的 tiles/docs，共 43 檔，
+  音檔除外；raw_cache/__pycache__ 依 .gitignore 不推）。
+- 未驗證：真機/雷電啟動、觸控、幀率、廣播實際發聲。
