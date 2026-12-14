@@ -148,3 +148,10 @@ adb install -r Builds/Android/KaohsiungSim.apk
   GitHub 已同步（commit cd722737，含先前未推的 tiles/docs，共 43 檔，
   音檔除外；raw_cache/__pycache__ 依 .gitignore 不推）。
 - 未驗證：真機/雷電啟動、觸控、幀率、廣播實際發聲。
+
+## v13 精進（2026-12-14）
+票證（鎖卡特許扣款/月票/QR/敬老扣點）、LED 跑馬燈+車內 LED、捷運 P1-P4/B1-B6/EB
+段位手柄、時刻表準點、勤務接續存檔、輪椅斜坡動畫、地下側後追蹤視角、
+立面 9 種、招牌 42 面+橫式招牌、光影微調。詳見 Docs/V13_NOTES.md。
+Linux 自測截圖 Builds/selftest/*-v13.png 無例外；APK v13 versionCode 13/2.2，
+libil2cpp 雙架構重編，簽名驗證通過。真機未驗證。

@@ -13,6 +13,23 @@ namespace KaohsiungSim.Vehicles
     {
         public float DistanceS { get; private set; }
 
+        // v13 主控手柄段位（研究：P1 16.6%/P2 50%/P3 83.3%/P4 100%，
+        // B1..B6 16.6..100%，滑行 Coast，緊急煞車 EB；來源見 Docs/V13_NOTES.md）
+        // 操作：按住油門逐段進檔、按住煞車逐段退檔/進煞車段，放開保持段位。
+        public int Notch { get; private set; } // -7 EB, -6..-1 B6..B1, 0 Coast, 1..4 P1..P4
+        float notchTimer;
+        static readonly float[] PowerFrac = { 0f, 0.166f, 0.50f, 0.833f, 1f };
+        public string NotchLabel
+        {
+            get
+            {
+                if (Notch > 0) return "P" + Notch;
+                if (Notch == 0) return "滑行";
+                if (Notch <= -7) return "EB";
+                return "B" + (-Notch);
+            }
+        }
+
         const float MaxSpeedMps = 22.2f; // 80 km/h 雛形參數
         const float CarSpacing = 20.5f;
 
@@ -25,6 +42,7 @@ namespace KaohsiungSim.Vehicles
             DistanceS = Mathf.Clamp(startS, 0f, dir.PathLength);
             SpeedMps = 0f;
             lastSpeedMps = 0f;
+            Notch = 0; notchTimer = 0f;
             model = VehicleModelBuilder.BuildMetro(transform);
             PlaceCars();
         }
@@ -41,6 +59,8 @@ namespace KaohsiungSim.Vehicles
         }
         public override void SetDriverView(bool driver)
         { if (model != null) model.SetDriverView(driver); }
+        public override void SetLedText(string text)
+        { if (model != null) model.SetLedText(text); }
         /// <summary>v12 ATP：依距目標站距離限速，超速自動煞車。回傳是否介入。</summary>
         public float AtpLimitKmh { get; private set; }
         public int AtpInterventions { get; private set; }
@@ -55,10 +75,27 @@ namespace KaohsiungSim.Vehicles
         public override void Tick(float dt, float throttle, float brake, float steer)
         {
             UpdateDoors(dt);
+            // v13 段位手柄：按住油門/煞車每 0.38 秒進/退一段，放開保持
+            if (brake > 0.05f || throttle > 0.05f)
+            {
+                notchTimer += dt;
+                if (notchTimer >= 0.38f)
+                {
+                    notchTimer = 0f;
+                    Notch = Mathf.Clamp(Notch + (brake > 0.05f ? -1 : 1), -7, 4);
+                }
+            }
+            else notchTimer = 0.30f; // 下次按壓快速響應第一段
             float accel = 0f;
-            if (!DoorsInterlocked && throttle > 0f)
-                accel += throttle * Mathf.Lerp(1.1f, 0.35f, SpeedMps / MaxSpeedMps);
-            if (brake > 0f) accel -= brake * 1.25f;
+            if (!DoorsInterlocked && Notch > 0)
+                accel += PowerFrac[Notch]
+                         * Mathf.Lerp(1.05f, 0.32f, SpeedMps / MaxSpeedMps);
+            if (Notch < 0)
+            {
+                // 常用減速度上限約 1.0 m/s^2、緊急約 1.3（高運量電聯車參數近似）
+                float frac = Notch <= -7 ? 1.3f : (-Notch) / 6f;
+                accel -= frac * 1.0f;
+            }
             // ATP 超速介入（限速+5km/h 容差）
             atpCooldown -= dt;
             if (SpeedKmh > AtpLimitKmh + 5f && SpeedMps > 0.5f)

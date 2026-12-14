@@ -51,6 +51,12 @@ namespace KaohsiungSim.App
         float stopErrorSum; int stopErrorCount;
         float deviationWarnTimer;
         float lastHarshTime = -100f;
+        // v13 票證明細 / 時刻表 / 存檔
+        int passCount, qrCount, lockedCount, seniorCount;
+        float[] scheduleSec;           // 各站表定到達秒數（自出發起算，遊戲估計）
+        float delayAbsSum; int delaySamples, onTimeCount;
+        string currentRouteId, currentDirKey;
+        float ledTimer;
         static readonly Vector3 MenuCenter = new Vector3(2f, 0f, -394f); // 高雄車站附近
 
         void Awake()
@@ -159,20 +165,20 @@ namespace KaohsiungSim.App
             Light sun = sunGo.AddComponent<Light>();
             sun.type = LightType.Directional;
             sun.color = new Color(1f, 0.96f, 0.88f);
-            sun.intensity = 1.12f; // v12 光影：略強日光+暖色 // v10 去過曝（v9 截圖地面/路面洗白）
+            sun.intensity = 1.18f; // v13 光影：南台灣午後日光（暖色、略強）
             sun.shadows = GameBootstrap.Tier == GameBootstrap.QualityTier.MobileSafe
                 ? LightShadows.Hard : LightShadows.Soft;
             QualitySettings.shadowDistance =
                 GameBootstrap.Tier == GameBootstrap.QualityTier.MobileSafe ? 180f : 340f;
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.42f, 0.54f, 0.72f);
-            RenderSettings.ambientEquatorColor = new Color(0.42f, 0.42f, 0.38f);
-            RenderSettings.ambientGroundColor = new Color(0.26f, 0.25f, 0.22f);
+            RenderSettings.ambientSkyColor = new Color(0.46f, 0.58f, 0.76f);
+            RenderSettings.ambientEquatorColor = new Color(0.46f, 0.45f, 0.41f);
+            RenderSettings.ambientGroundColor = new Color(0.28f, 0.27f, 0.24f);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
             RenderSettings.fogColor = new Color(0.70f, 0.80f, 0.90f);
-            RenderSettings.fogStartDistance = 650f; // v12 大氣透視
-            RenderSettings.fogEndDistance = 2600f;
+            RenderSettings.fogStartDistance = 780f; // v13 大氣透視（遠景建築更清楚）
+            RenderSettings.fogEndDistance = 2900f;
 
             // EventSystem：優先 InputSystem 模組（套件已含），失敗退回舊模組
             var eventGo = new GameObject("EventSystem");
@@ -190,6 +196,7 @@ namespace KaohsiungSim.App
             menu = menuGo.AddComponent<MainMenu>();
             menu.Build();
             menu.RouteSelected += StartRoute;
+            menu.ContinueSelected += ContinueDuty;
 
             var hudGo = new GameObject("HudRoot");
             hudGo.transform.SetParent(transform, false);
@@ -226,21 +233,56 @@ namespace KaohsiungSim.App
         }
 
         void StartRoute(string routeId, string directionKey)
+        { StartRoute(routeId, directionKey, false); }
+
+        /// <summary>v13 繼續上次勤務（PlayerPrefs 存檔）。</summary>
+        void ContinueDuty()
+        {
+            if (PlayerPrefs.GetInt("ksim_save", 0) != 1) return;
+            StartRoute(PlayerPrefs.GetString("ksim_route", "bus_83"),
+                       PlayerPrefs.GetString("ksim_dir", "outbound"), true);
+        }
+
+        void StartRoute(string routeId, string directionKey, bool resume)
         {
             RouteDefinition route;
             if (!routes.TryGetValue(routeId, out route)) return;
             CleanupTrip();
             currentRoute = route;
+            currentRouteId = routeId; currentDirKey = directionKey;
             currentDirection = route.GetDirection(directionKey);
             tracker = new RouteTracker(currentDirection, route.Mode);
+            BuildSchedule(route.Mode);
             dwellStopIndex = -1;
             dwellServedTarget = false;
             announcedTarget = -1;
             totalBoarded = 0;
             fareRevenue = 0; harshCount = 0; signalViolations = 0; hornCount = 0;
+            passCount = 0; qrCount = 0; lockedCount = 0; seniorCount = 0;
+            delayAbsSum = 0f; delaySamples = 0; onTimeCount = 0;
             turnSignal = 0; headingAccum = 0f; paused = false;
             stopErrorSum = 0f; stopErrorCount = 0;
             tripStartTime = Time.time;
+            int spawnStop = 0;
+            if (resume)
+            {
+                int target = PlayerPrefs.GetInt("ksim_target", 1);
+                tracker.Restore(target,
+                    PlayerPrefs.GetInt("ksim_served", 0),
+                    PlayerPrefs.GetInt("ksim_missed", 0));
+                totalBoarded = PlayerPrefs.GetInt("ksim_boarded", 0);
+                fareRevenue = PlayerPrefs.GetInt("ksim_fare", 0);
+                harshCount = PlayerPrefs.GetInt("ksim_harsh", 0);
+                signalViolations = PlayerPrefs.GetInt("ksim_signal", 0);
+                passCount = PlayerPrefs.GetInt("ksim_pass", 0);
+                qrCount = PlayerPrefs.GetInt("ksim_qr", 0);
+                lockedCount = PlayerPrefs.GetInt("ksim_locked", 0);
+                seniorCount = PlayerPrefs.GetInt("ksim_senior", 0);
+                tripStartTime = Time.time
+                    - PlayerPrefs.GetFloat("ksim_elapsed", 0f);
+                spawnStop = Mathf.Clamp(target - 1, 0,
+                    currentDirection.Stops.Count - 1);
+            }
 
             signsRoot = StopSignBuilder.Build(currentDirection, route.Mode, transform);
 
@@ -248,11 +290,11 @@ namespace KaohsiungSim.App
             npcGo.transform.SetParent(transform, false);
             npc = npcGo.AddComponent<NpcManager>();
             npc.Initialize(currentDirection, route.Mode);
-            npc.EnsureWaiting(0);
+            npc.EnsureWaiting(spawnStop);
 
             vehicleGo = new GameObject(route.Mode == TransportMode.Metro ? "Metro" : "Bus");
             vehicleGo.transform.SetParent(transform, false);
-            StopInfo origin = currentDirection.Stops[0];
+            StopInfo origin = currentDirection.Stops[spawnStop];
             if (route.Mode == TransportMode.Metro)
             {
                 var metro = vehicleGo.AddComponent<MetroController>();
@@ -279,7 +321,93 @@ namespace KaohsiungSim.App
             hud.HideSummary();
             hud.Show();
             state = State.Driving;
-            hud.ShowSubtitle("起站：" + origin.DisplayName + "，開門讓乘客上車", 5f);
+            hud.ShowSubtitle(resume
+                ? "勤務接續：" + origin.DisplayName + "，下一站 "
+                  + (tracker.Finished ? "終點" : tracker.TargetStop.DisplayName)
+                : "起站：" + origin.DisplayName + "，開門讓乘客上車", 5f);
+            SaveDuty();
+        }
+
+        /// <summary>v13 時刻表（遊戲估計）：站距/表定均速 + 停站時間累計。
+        /// 公車均速 18km/h、停站 20s；捷運均速 35km/h、停站 25s。</summary>
+        void BuildSchedule(TransportMode mode)
+        {
+            int n = currentDirection.Stops.Count;
+            scheduleSec = new float[n];
+            float avgMps = mode == TransportMode.Metro ? 9.7f : 5.0f;
+            float dwell = mode == TransportMode.Metro ? 25f : 20f;
+            float t = 0f;
+            for (int i = 1; i < n; i++)
+            {
+                float seg = Mathf.Abs(currentDirection.Stops[i].PathDistance
+                            - currentDirection.Stops[i - 1].PathDistance);
+                t += seg / avgMps + dwell;
+                scheduleSec[i] = t;
+            }
+        }
+
+        float CurrentDelaySec()
+        {
+            if (scheduleSec == null || tracker == null || tracker.Finished)
+                return 0f;
+            return (Time.time - tripStartTime)
+                   - scheduleSec[tracker.TargetIndex];
+        }
+
+        /// <summary>v13 HUD 投影誤差：依目前路段進度推算早/晚點
+        /// （出發當下為準點，而非直接比表定到達時間）。</summary>
+        float ProjectedDelaySec(float distanceToTarget)
+        {
+            if (scheduleSec == null || tracker == null || tracker.Finished)
+                return 0f;
+            int i = tracker.TargetIndex;
+            float segLen = Mathf.Abs(currentDirection.Stops[i].PathDistance
+                           - currentDirection.Stops[i - 1].PathDistance);
+            float progress = segLen > 1f
+                ? Mathf.Clamp01(1f - Mathf.Abs(distanceToTarget) / segLen) : 1f;
+            float expected = scheduleSec[i - 1]
+                + progress * (scheduleSec[i] - scheduleSec[i - 1]);
+            return (Time.time - tripStartTime) - expected;
+        }
+
+        static string FormatDelay(float delay)
+        {
+            int s = Mathf.RoundToInt(Mathf.Abs(delay));
+            string mmss = (s / 60) + ":" + (s % 60).ToString("00");
+            if (Mathf.Abs(delay) <= 30f) return "準點";
+            return delay > 0f ? "晚點 " + mmss : "早到 " + mmss;
+        }
+
+        /// <summary>v13 勤務存檔（每站服務後/暫停時寫入，裝置本機）。</summary>
+        void SaveDuty()
+        {
+            if (currentRoute == null || tracker == null || tracker.Finished)
+                return;
+            PlayerPrefs.SetInt("ksim_save", 1);
+            PlayerPrefs.SetString("ksim_route", currentRouteId);
+            PlayerPrefs.SetString("ksim_dir", currentDirKey);
+            PlayerPrefs.SetString("ksim_route_label",
+                currentRoute.Name + " " + currentDirection.Label);
+            PlayerPrefs.SetInt("ksim_target", tracker.TargetIndex);
+            PlayerPrefs.SetInt("ksim_served", tracker.ServedCount);
+            PlayerPrefs.SetInt("ksim_missed", tracker.MissedCount);
+            PlayerPrefs.SetInt("ksim_boarded", totalBoarded);
+            PlayerPrefs.SetInt("ksim_fare", fareRevenue);
+            PlayerPrefs.SetInt("ksim_harsh", harshCount);
+            PlayerPrefs.SetInt("ksim_signal", signalViolations);
+            PlayerPrefs.SetInt("ksim_pass", passCount);
+            PlayerPrefs.SetInt("ksim_qr", qrCount);
+            PlayerPrefs.SetInt("ksim_locked", lockedCount);
+            PlayerPrefs.SetInt("ksim_senior", seniorCount);
+            PlayerPrefs.SetFloat("ksim_elapsed", Time.time - tripStartTime);
+            PlayerPrefs.Save();
+        }
+
+        void ClearDutySave()
+        {
+            PlayerPrefs.SetInt("ksim_save", 0);
+            PlayerPrefs.Save();
+            if (menu != null) menu.RefreshContinue();
         }
 
         void CleanupTrip()
@@ -332,19 +460,36 @@ namespace KaohsiungSim.App
                 vehicle.transform.forward, (boarded, alighted) =>
                 {
                     totalBoarded += boarded;
-                    // v12 刷卡票價（網頁版移植：全票15/學生10/半票8，敬老免費近似）
-                    int fare = 0;
+                    // v13 票證系統（高雄 2026-07-01 制度查證，見 Docs/V13_NOTES.md）：
+                    // 全票15/學生10/半票8、敬老博愛扣8點、通勤月票不另收費、
+                    // QR 乘車碼掃碼、未完整刷卡鎖卡→下次特許扣款（解卡15+車資15）
+                    int fare = 0, nPass = 0, nQr = 0, nLocked = 0, nSenior = 0;
                     for (int i = 0; i < boarded; i++)
                     {
-                        int r = (stopIndex * 31 + i * 17 + totalBoarded) % 10;
-                        fare += r < 6 ? 15 : r < 8 ? 10 : r < 9 ? 8 : 0;
+                        int r = (stopIndex * 37 + i * 19 + totalBoarded * 7) % 100;
+                        if (r < 45) fare += 15;                 // 全票
+                        else if (r < 60) fare += 10;            // 學生
+                        else if (r < 70) fare += 8;             // 半票
+                        else if (r < 80) nSenior++;             // 敬老/博愛扣點
+                        else if (r < 90) nPass++;               // 通勤月票
+                        else if (r < 95) { nQr++; fare += 15; } // QR 乘車碼
+                        else { nLocked++; fare += 30; }         // 鎖卡特許扣款
                     }
                     fareRevenue += fare;
+                    passCount += nPass; qrCount += nQr;
+                    lockedCount += nLocked; seniorCount += nSenior;
                     string extra = boarded > 0 ? "　嗶！票收 +" + fare + " 元" : "";
+                    if (nPass > 0) extra += "　月票 " + nPass + " 人";
+                    if (nQr > 0) extra += "　QR掃碼 " + nQr + " 人";
+                    if (nSenior > 0) extra += "　敬老扣點 " + nSenior + " 人";
+                    if (nLocked > 0) extra += "　特許扣款（鎖卡解卡）" + nLocked + " 人";
                     if (boarded >= 3 && stopIndex % 9 == 4)
                         extra += "　博愛座請禮讓長者";
                     if (stopIndex % 17 == 8 && boarded > 0)
-                        extra += "　輪椅乘客上車，斜坡板已放下";
+                    {
+                        extra += "　輪椅乘客上車，斜坡板放下中";
+                        vehicle.PlayWheelchairRamp();
+                    }
                     hud.ShowSubtitle(currentDirection.Stops[stopIndex].DisplayName
                                      + "：上車 " + boarded + " 人，下車 " + alighted + " 人" + extra, 5f);
                 });
@@ -354,7 +499,12 @@ namespace KaohsiungSim.App
         {
             if (tracker != null && dwellServedTarget)
             {
+                // v13 準點記錄（到站誤差，±120 秒內計準點）
+                float delay = CurrentDelaySec();
+                delayAbsSum += Mathf.Abs(delay); delaySamples++;
+                if (Mathf.Abs(delay) <= 120f) onTimeCount++;
                 tracker.MarkServed();
+                SaveDuty();
                 dwellServedTarget = false;
                 if (!tracker.Finished)
                 {
@@ -445,11 +595,14 @@ namespace KaohsiungSim.App
             float avgErr = stopErrorCount > 0 ? stopErrorSum / stopErrorCount : 0f;
             var metroCtl = vehicle as MetroController;
             int atp = metroCtl != null ? metroCtl.AtpInterventions : 0;
+            float avgDelay = delaySamples > 0 ? delayAbsSum / delaySamples : 0f;
             float score = 100f
                 - tracker.MissedCount * 6f - harshCount * 2.5f
                 - signalViolations * 2f - atp * 3f
                 - Mathf.Max(0f, 80f - npc.AverageSatisfaction) * 0.35f
-                - Mathf.Min(15f, avgErr * 0.8f);
+                - Mathf.Min(15f, avgErr * 0.8f)
+                - Mathf.Min(12f, avgDelay / 30f); // v13 時刻表準點
+            ClearDutySave();
             score = Mathf.Clamp(score, 0f, 100f);
             string grade = score >= 92 ? "S" : score >= 82 ? "A"
                          : score >= 68 ? "B" : score >= 50 ? "C" : "D";
@@ -461,7 +614,12 @@ namespace KaohsiungSim.App
                 + "載客總人次：" + totalBoarded + "\n"
                 + "久候放棄：" + npc.GaveUpCount + " 人\n"
                 + "乘客滿意度：" + Mathf.RoundToInt(npc.AverageSatisfaction) + " / 100\n"
-                + "票收總額：" + fareRevenue + " 元\n"
+                + "票收總額：" + fareRevenue + " 元（月票 " + passCount
+                + "・QR " + qrCount + "・敬老扣點 " + seniorCount
+                + "・鎖卡解卡 " + lockedCount + "）\n"
+                + "準點率：" + (delaySamples > 0
+                    ? Mathf.RoundToInt(100f * onTimeCount / delaySamples) : 100)
+                + "%（平均誤差 " + Mathf.RoundToInt(avgDelay) + " 秒）\n"
                 + "急煞 " + harshCount + " 次・方向燈違規 " + signalViolations
                 + " 次" + (atp > 0 ? "・ATP 介入 " + atp + " 次" : "") + "\n"
                 + "平均停車誤差：" + avgErr.ToString("0.0") + " m\n"
@@ -486,6 +644,7 @@ namespace KaohsiungSim.App
                 paused = !paused;
                 Time.timeScale = paused ? 0f : 1f;
                 hud.SetPaused(paused);
+                if (paused) SaveDuty(); // v13 暫停即存檔，可接續勤務
             }
             if (DriveInput.MenuPressed)
             {
@@ -615,8 +774,31 @@ namespace KaohsiungSim.App
                     arrowAngle = Vector3.SignedAngle(vehicle.transform.forward,
                         toTarget.normalized, Vector3.up);
             }
+            // v13 LED 內容 + 車內 LED 同步（每 0.5 秒更新車內牌）
+            string ledText;
+            if (vehicle.DoorsOpen)
+                ledText = currentRoute.Mode == TransportMode.Metro
+                    ? "車門開啟，請小心月台間隙"
+                    : "上下車請刷卡或掃 QRCode，月票亦須刷卡";
+            else if (tracker.Finished)
+                ledText = "終點站到了，請攜帶隨身物品下車";
+            else if (npc.BellRequested)
+                ledText = "下車鈴響，下一站 " + tracker.TargetStop.DisplayName + " 停靠";
+            else
+                ledText = "下一站 " + tracker.TargetStop.DisplayName
+                          + "，距離 " + Mathf.RoundToInt(Mathf.Abs(distance))
+                          + " 公尺，歡迎搭乘";
+            ledTimer -= Time.deltaTime;
+            if (ledTimer <= 0f) { ledTimer = 0.5f; vehicle.SetLedText(
+                tracker.Finished ? "終點站"
+                : "下一站 " + tracker.TargetStop.DisplayName); }
+            var metroHud = vehicle as MetroController;
             hud.Apply(new HudState
             {
+                LedText = ledText,
+                ScheduleLabel = tracker.Finished ? ""
+                    : "時刻表 " + FormatDelay(ProjectedDelaySec(distance)),
+                NotchLabel = metroHud != null ? metroHud.NotchLabel : "", 
                 RouteLabel = currentRoute.Name,
                 NextStop = tracker.Finished
                     ? "終點站 " + currentDirection.Stops[currentDirection.Stops.Count - 1].DisplayName

@@ -42,6 +42,10 @@ namespace KaohsiungSim.Vehicles
         }
         public override void SetDriverView(bool driver)
         { if (model != null) model.SetDriverView(driver); }
+        public override void PlayWheelchairRamp()
+        { if (model != null) model.PlayRamp(); }
+        public override void SetLedText(string text)
+        { if (model != null) model.SetLedText(text); }
 
         public override void Tick(float dt, float throttle, float brake, float steer)
         {

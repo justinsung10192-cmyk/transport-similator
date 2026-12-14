@@ -31,6 +31,10 @@ namespace KaohsiungSim.Vehicles
         public abstract void GetDriverView(out Vector3 pos, out Quaternion rot);
         /// <summary>v12 車內視角：隱藏車殼、顯示駕駛艙（修復相機在實心車體內）。</summary>
         public virtual void SetDriverView(bool driver) { }
+        /// <summary>v13 輪椅斜坡板動畫（公車實作）。</summary>
+        public virtual void PlayWheelchairRamp() { }
+        /// <summary>v13 車內 LED 動態文字（下一站跑馬燈內容）。</summary>
+        public virtual void SetLedText(string text) { }
         /// <summary>方向燈狀態 -1 左 / 0 關 / 1 右（App 設定，模型閃爍）。</summary>
         public int TurnSignal;
 

@@ -47,6 +47,15 @@ namespace KaohsiungSim.Routes
             return Mode == TransportMode.Metro ? Mathf.Abs(d) <= 28f : d <= 22f;
         }
 
+        /// <summary>v13 勤務接續：還原進度（存檔讀取）。</summary>
+        public void Restore(int targetIndex, int served, int missed)
+        {
+            TargetIndex = Mathf.Clamp(targetIndex, 1, Direction.Stops.Count);
+            ServedCount = Mathf.Max(0, served);
+            MissedCount = Mathf.Max(0, missed);
+            lastBusDistance = float.MaxValue;
+        }
+
         /// <summary>停妥並開門完成服務後呼叫：推進到下一站。</summary>
         public void MarkServed()
         {

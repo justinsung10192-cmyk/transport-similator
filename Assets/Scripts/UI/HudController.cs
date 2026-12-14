@@ -20,6 +20,9 @@ namespace KaohsiungSim.UI
         public bool ShowArrow;
         public string ExtraInfo;   // v12 票收/方向燈/ATP/偏離提示
         public int TurnSignal;
+        public string LedText;     // v13 LED 跑馬燈內容
+        public string ScheduleLabel; // v13 時刻表準點（早到/準點/晚點）
+        public string NotchLabel;  // v13 捷運主控手柄段位（公車空字串）
     }
 
     /// <summary>
@@ -37,6 +40,8 @@ namespace KaohsiungSim.UI
         Text summaryText;
         GameObject pausePanel;
         Text extraLabel, signalLabel;
+        Text ledLabel, scheduleLabel, notchLabel;
+        string ledSource = "";
         public bool Paused { get; private set; }
         public bool AnnounceOn = true;
         public bool ShadowsOn = true;
@@ -162,6 +167,22 @@ namespace KaohsiungSim.UI
             signalLabel = UiFactory.Label(root, "SignalState", "",
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -285f),
                 new Vector2(500f, 64f), 48, new Color(1f, 0.72f, 0.20f));
+            // v13 LED 跑馬燈（頂欄下方橘字黑底，台灣公車/捷運車內 LED 近似）
+            UiFactory.Panel(root, "LedBar", new Vector2(0.5f, 1f),
+                new Vector2(0.5f, 1f), new Vector2(0f, -132f),
+                new Vector2(1180f, 52f), new Color(0.03f, 0.03f, 0.04f, 0.78f));
+            ledLabel = UiFactory.Label(root, "Led", "",
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -132f), new Vector2(1160f, 52f), 40,
+                new Color(1f, 0.55f, 0.15f));
+            scheduleLabel = UiFactory.Label(root, "Schedule", "",
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-330f, -190f),
+                new Vector2(620f, 52f), 38, new Color(0.65f, 0.95f, 0.70f),
+                TextAnchor.MiddleRight);
+            notchLabel = UiFactory.Label(root, "Notch", "",
+                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-600f, 440f),
+                new Vector2(340f, 80f), 58, new Color(1f, 0.80f, 0.35f),
+                TextAnchor.MiddleRight);
             BuildPause(root);
             BuildSummary(root);
             gameObject.SetActive(false);
@@ -272,6 +293,21 @@ namespace KaohsiungSim.UI
             bool blink = (Time.unscaledTime % 0.9f) < 0.5f;
             signalLabel.text = state.TurnSignal < 0 && blink ? "◀ 方向燈"
                              : state.TurnSignal > 0 && blink ? "方向燈 ▶" : "";
+            scheduleLabel.text = state.ScheduleLabel ?? "";
+            notchLabel.text = state.NotchLabel ?? "";
+            // LED 跑馬燈：字元輪轉捲動（每 0.16 秒移一字）
+            string led = state.LedText ?? "";
+            if (led != ledSource) ledSource = led;
+            if (ledSource.Length == 0) ledLabel.text = "";
+            else
+            {
+                string padded = ledSource + "　　　";
+                int shift = (int)(Time.unscaledTime / 0.16f) % padded.Length;
+                string window = padded.Substring(shift)
+                                + padded.Substring(0, shift);
+                ledLabel.text = window.Length > 26
+                    ? window.Substring(0, 26) : window;
+            }
             doorButtonLabel.text = state.DoorsOpen ? "關門" : "開門";
             doorButtonImage.color = state.DoorsOpen
                 ? new Color(0.60f, 0.35f, 0.12f, 0.85f)

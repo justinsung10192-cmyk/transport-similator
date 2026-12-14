@@ -13,7 +13,7 @@ namespace KaohsiungSim.MapStreaming
     /// </summary>
     public static class ShopSignBuilder
     {
-        const int MaxSignsPerTile = 28;
+        const int MaxSignsPerTile = 42; // v13 招牌密度提升（效能上限仍守）
 
         static readonly Color[] SignColors =
         {
@@ -147,6 +147,32 @@ namespace KaohsiungSim.MapStreaming
             var renderer = labelGo.GetComponent<MeshRenderer>();
             if (renderer != null && mesh.font != null)
                 renderer.sharedMaterial = mesh.font.material;
+
+            // v13 橫式招牌板（台灣店面常見：直式燈箱 + 橫式壓克力招牌並存）
+            float boardW = 0.7f + display.Length * 0.52f;
+            var board = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            board.transform.SetParent(go.transform, false);
+            board.transform.localPosition =
+                new Vector3(boardW * 0.28f, 1.35f + boxH, -0.10f);
+            board.transform.localScale = new Vector3(boardW, 0.58f, 0.12f);
+            DestroyCollider(board);
+            board.GetComponent<MeshRenderer>().sharedMaterial =
+                SimMaterials.Get(color, true);
+            var boardLabelGo = new GameObject("BoardLabel");
+            boardLabelGo.transform.SetParent(go.transform, false);
+            boardLabelGo.transform.localPosition =
+                new Vector3(boardW * 0.28f, 1.35f + boxH, -0.02f);
+            var boardMesh = boardLabelGo.AddComponent<TextMesh>();
+            boardMesh.text = display;
+            boardMesh.font = SimMaterials.UiFont;
+            boardMesh.fontSize = 64;
+            boardMesh.characterSize = 0.052f;
+            boardMesh.anchor = TextAnchor.MiddleCenter;
+            boardMesh.alignment = TextAlignment.Center;
+            boardMesh.color = Color.white;
+            var boardRenderer = boardLabelGo.GetComponent<MeshRenderer>();
+            if (boardRenderer != null && boardMesh.font != null)
+                boardRenderer.sharedMaterial = boardMesh.font.material;
         }
 
         static void DestroyCollider(GameObject go)

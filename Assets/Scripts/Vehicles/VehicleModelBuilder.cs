@@ -20,6 +20,12 @@ namespace KaohsiungSim.Vehicles
                 new System.Collections.Generic.List<Renderer>();
             internal GameObject interior;
             internal Renderer signalL, signalR;
+            internal Transform ramp;
+            internal float rampTimer = -1f;
+            internal TextMesh ledText;
+            public void PlayRamp() { rampTimer = 0f; }
+            public void SetLedText(string text)
+            { if (ledText != null && ledText.text != text) ledText.text = text; }
             public void SetDriverView(bool driver)
             {
                 foreach (Renderer r in exterior) if (r != null) r.enabled = !driver;
@@ -42,6 +48,21 @@ namespace KaohsiungSim.Vehicles
                 if (DoorPanel != null)
                     DoorPanel.localPosition = new Vector3(
                         1.26f, 1.25f, 3.4f - doorAmount * 1.05f);
+                // v13 輪椅斜坡板動畫：放下(1.2s)→停留→收起，總約 6s
+                if (ramp != null && rampTimer >= 0f)
+                {
+                    rampTimer += dt;
+                    float t = rampTimer;
+                    float deploy = t < 1.2f ? t / 1.2f
+                                 : t < 4.8f ? 1f
+                                 : Mathf.Max(0f, 1f - (t - 4.8f) / 1.2f);
+                    if (t >= 6f) { rampTimer = -1f; deploy = 0f; }
+                    ramp.localPosition = new Vector3(
+                        1.30f + deploy * 0.85f, 0.72f - deploy * 0.34f, 3.4f);
+                    ramp.localRotation = Quaternion.Euler(
+                        0f, 0f, -deploy * 22f);
+                    ramp.gameObject.SetActive(deploy > 0.01f);
+                }
             }
         }
 
@@ -67,6 +88,9 @@ namespace KaohsiungSim.Vehicles
                 new System.Collections.Generic.List<Renderer>();
             internal GameObject interior;
             internal GameObject tunnelShell;
+            internal TextMesh ledText;
+            public void SetLedText(string text)
+            { if (ledText != null && ledText.text != text) ledText.text = text; }
             public void SetDriverView(bool driver)
             {
                 foreach (Renderer r in exterior) if (r != null) r.enabled = !driver;
@@ -245,6 +269,28 @@ namespace KaohsiungSim.Vehicles
                     Box(interior.transform, "SeatR" + row, new Vector3(0.78f, 1.12f, z),
                         new Vector3(0.85f, 0.85f, 0.55f), seat);
             }
+            // v13 輪椅斜坡板（右前門下方，動畫由 UpdateVisual 驅動）
+            GameObject ramp = Box(root, "WheelchairRamp",
+                new Vector3(1.30f, 0.72f, 3.4f), new Vector3(1.7f, 0.06f, 1.0f),
+                new Color(0.72f, 0.74f, 0.76f));
+            model.ramp = ramp.transform;
+            ramp.SetActive(false);
+            // v13 車內 LED 動態文字（駕駛艙內，下一站資訊）
+            var ledGo = new GameObject("LedText");
+            ledGo.transform.SetParent(interior.transform, false);
+            ledGo.transform.localPosition = new Vector3(0.35f, 2.66f, 5.20f);
+            var led = ledGo.AddComponent<TextMesh>();
+            led.text = "歡迎搭乘";
+            led.font = SimMaterials.UiFont;
+            led.fontSize = 64;
+            led.characterSize = 0.011f;
+            led.anchor = TextAnchor.MiddleCenter;
+            led.alignment = TextAlignment.Center;
+            led.color = new Color(1f, 0.55f, 0.15f);
+            var ledRenderer = ledGo.GetComponent<MeshRenderer>();
+            if (ledRenderer != null && led.font != null)
+                ledRenderer.sharedMaterial = led.font.material;
+            model.ledText = led;
             // 車殼渲染器收集（駕駛視角隱藏，含窗帶/車體，避免相機在實心盒內）
             foreach (Renderer r in root.GetComponentsInChildren<Renderer>(true))
                 if (!r.transform.IsChildOf(interior.transform))
@@ -289,6 +335,22 @@ namespace KaohsiungSim.Vehicles
                 Box(interior.transform, "BenchR" + row, new Vector3(1.15f, 1.25f, z),
                     new Vector3(0.55f, 0.55f, 1.9f), new Color(0.20f, 0.45f, 0.65f));
             }
+            // v13 駕駛室 LED 動態文字（下一站/段位資訊）
+            var mLedGo = new GameObject("CabLedText");
+            mLedGo.transform.SetParent(interior.transform, false);
+            mLedGo.transform.localPosition = new Vector3(0f, 2.45f, 8.70f);
+            var mLed = mLedGo.AddComponent<TextMesh>();
+            mLed.text = "歡迎搭乘高雄捷運";
+            mLed.font = SimMaterials.UiFont;
+            mLed.fontSize = 64;
+            mLed.characterSize = 0.013f;
+            mLed.anchor = TextAnchor.MiddleCenter;
+            mLed.alignment = TextAlignment.Center;
+            mLed.color = new Color(1f, 0.55f, 0.15f);
+            var mLedRenderer = mLedGo.GetComponent<MeshRenderer>();
+            if (mLedRenderer != null && mLed.font != null)
+                mLedRenderer.sharedMaterial = mLed.font.material;
+            model.ledText = mLed;
             foreach (Renderer r in root.GetComponentsInChildren<Renderer>(true))
                 if (!r.transform.IsChildOf(interior.transform))
                     model.exterior.Add(r);
@@ -298,14 +360,14 @@ namespace KaohsiungSim.Vehicles
             shell.transform.SetParent(root, false);
             model.tunnelShell = shell;
             var wall = new Color(0.23f, 0.24f, 0.27f);
-            Box(shell.transform, "TunnelWallL", new Vector3(-5.6f, 2.6f, -18f),
-                new Vector3(0.4f, 7.5f, 110f), wall);
-            Box(shell.transform, "TunnelWallR", new Vector3(5.6f, 2.6f, -18f),
-                new Vector3(0.4f, 7.5f, 110f), wall);
-            Box(shell.transform, "TunnelCeil", new Vector3(0f, 6.4f, -18f),
-                new Vector3(11.6f, 0.4f, 110f), new Color(0.18f, 0.19f, 0.22f));
-            Box(shell.transform, "TunnelFloor", new Vector3(0f, -0.55f, -18f),
-                new Vector3(11.6f, 0.3f, 110f), new Color(0.16f, 0.16f, 0.18f));
+            Box(shell.transform, "TunnelWallL", new Vector3(-5.6f, 2.6f, -25f),
+                new Vector3(0.4f, 7.5f, 170f), wall);
+            Box(shell.transform, "TunnelWallR", new Vector3(5.6f, 2.6f, -25f),
+                new Vector3(0.4f, 7.5f, 170f), wall);
+            Box(shell.transform, "TunnelCeil", new Vector3(0f, 6.4f, -25f),
+                new Vector3(11.6f, 0.4f, 170f), new Color(0.18f, 0.19f, 0.22f));
+            Box(shell.transform, "TunnelFloor", new Vector3(0f, -0.55f, -25f),
+                new Vector3(11.6f, 0.3f, 170f), new Color(0.16f, 0.16f, 0.18f));
             for (int i = 0; i < 9; i++)
             {
                 float z = 28f - i * 12f;

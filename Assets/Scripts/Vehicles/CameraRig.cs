@@ -63,13 +63,27 @@ namespace KaohsiungSim.Vehicles
             }
             else
             {
-                Vector3 target = vehicle.transform.position + Vector3.up * 3.2f;
                 bool underground = vehicle.transform.position.y < -2f;
+                // v13 地下追蹤視角防遮擋：相機收進隧道斷面內（距車 10.5m、
+                // 高度夾在軌面+1.4~+5.0 之間，避免穿牆/被站體遮擋），
+                // 跟隨更緊（0.16s）避免轉彎時甩進牆內。
+                Vector3 target = vehicle.transform.position
+                                 + Vector3.up * (underground ? 2.6f : 3.2f);
+                // 地下改左後側視角：正後方相機會落在車廂內（車長 19.5m、
+                // 三節編組），側移至隧道壁與列車之間才看得到列車與前方。
                 Vector3 desired = vehicle.transform.position
-                                  - vehicle.transform.forward * (underground ? 13f : 17f)
-                                  + Vector3.up * (underground ? 4.0f : 7.5f);
-                Camera.transform.position = Vector3.SmoothDamp(
-                    Camera.transform.position, desired, ref chaseVelocity, 0.35f);
+                                  - vehicle.transform.forward * (underground ? 15f : 17f)
+                                  + vehicle.transform.right * (underground ? -3.7f : 0f)
+                                  + Vector3.up * (underground ? 4.1f : 7.5f);
+                Vector3 pos = Vector3.SmoothDamp(
+                    Camera.transform.position, desired, ref chaseVelocity,
+                    underground ? 0.16f : 0.35f);
+                if (underground)
+                {
+                    float floorY = vehicle.transform.position.y;
+                    pos.y = Mathf.Clamp(pos.y, floorY + 1.4f, floorY + 5.0f);
+                }
+                Camera.transform.position = pos;
                 Camera.transform.LookAt(target);
                 float fov = 60f + Mathf.Clamp01(vehicle.SpeedKmh / 80f) * 8f;
                 Camera.fieldOfView = Mathf.Lerp(Camera.fieldOfView, fov, Time.deltaTime * 3f);

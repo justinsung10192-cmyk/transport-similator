@@ -12,6 +12,10 @@ namespace KaohsiungSim.UI
     {
         /// <summary>參數：routeId（bus_83/mrt_red）、directionKey。</summary>
         public event Action<string, string> RouteSelected;
+        /// <summary>v13 繼續未完成勤務（讀取存檔）。</summary>
+        public event Action ContinueSelected;
+        Button continueButton;
+        Text continueLabel;
 
         Text statusLabel;
         Button[] routeButtons;
@@ -73,6 +77,15 @@ namespace KaohsiungSim.UI
                     + "轉彎記得打方向燈；下車鈴亮起代表有人要下車\n"
                     + "捷運注意 ATP 限速與停車位置\n"
                     + "終點結算評級 S/A/B/C/D"));
+            // v13 繼續勤務（有存檔才顯示）
+            continueButton = UiFactory.TextButton(root, "ContinueDuty",
+                "繼續上次勤務",
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 330f), new Vector2(720f, 92f),
+                new Color(0.16f, 0.50f, 0.28f, 0.95f), Color.white, 44,
+                () => { if (ContinueSelected != null) ContinueSelected(); });
+            continueLabel = continueButton.GetComponentInChildren<Text>();
+            RefreshContinue();
             BuildBriefing(root);
             SetInteractable(false);
         }
@@ -118,12 +131,15 @@ namespace KaohsiungSim.UI
                   + (directionKey == "outbound"
                       ? "去程 中崙四路 → 高雄車站（46 站）\n去程不停七賢路口"
                       : "返程 高雄車站 → 中崙四路（45 站）")
-                  + "\n招手停靠、按鈴下車、上下車刷卡\n轉彎打方向燈，靠站停妥再開門"
+                  + "\n招手停靠、按鈴下車、上下車刷卡（月票/QR/鎖卡解卡）"
+                  + "\n轉彎打方向燈，靠站停妥再開門\n依時刻表行駛，勿早到勿晚點"
                 : "勤務簡報：捷運紅線\n\n"
                   + (directionKey == "south_to_north"
                       ? "小港（地下）→ 岡山車站（25 站）"
                       : "岡山車站 → 小港（25 站）")
-                  + "\nR3-R16 地下、R17 起高架\n注意 ATP 限速、車門連鎖與停車誤差\n真人廣播播報";
+                  + "\nR3-R16 地下、R17 起高架\n主控手柄段位：按住油門進 P1-P4、"
+                  + "按住煞車退至 B1-B6/EB，放開保持段位"
+                  + "\n注意 ATP 限速、車門連鎖、停車誤差與時刻表\n真人廣播播報";
             ShowBriefing(routeId, directionKey, text);
         }
 
@@ -135,7 +151,19 @@ namespace KaohsiungSim.UI
             foreach (Button b in routeButtons) b.interactable = interactable;
         }
 
-        public void Show() { gameObject.SetActive(true); }
+        /// <summary>v13 依存檔更新繼續勤務按鈕（App 回選單時呼叫）。</summary>
+        public void RefreshContinue()
+        {
+            if (continueButton == null) return;
+            bool has = PlayerPrefs.GetInt("ksim_save", 0) == 1;
+            continueButton.gameObject.SetActive(has);
+            if (has && continueLabel != null)
+                continueLabel.text = "繼續上次勤務（"
+                    + PlayerPrefs.GetString("ksim_route_label", "勤務")
+                    + " 第 " + PlayerPrefs.GetInt("ksim_target", 1) + " 站）";
+        }
+
+        public void Show() { RefreshContinue(); gameObject.SetActive(true); }
         public void Hide() { gameObject.SetActive(false); }
     }
 }
