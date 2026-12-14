@@ -261,6 +261,166 @@ namespace KaohsiungSim.Core
             return m;
         }
 
+
+        // ---- v36 重做：程序紋理桶（鋪面/草/瓦/磚/洗石子/鋁板/混凝土）----
+        // 桶 key 前綴 tex<variant>_ 由 TileMeshBuilder 解析。紋理為灰階
+        // 乘色圖（材質色決定色相），一格 UV repeat 對應約 10m（預設
+        // UV = 世界座標*0.1），鋪面圖內含 5x5 格 => 每格 2m 磁磚。
+        static readonly Texture2D[] texVariants = new Texture2D[7];
+
+        static Texture2D ProceduralTexture(int variant)
+        {
+            variant = ((variant % 7) + 7) % 7;
+            if (texVariants[variant] != null) return texVariants[variant];
+            const int W = 256, H = 256;
+            var px = new Color32[W * H];
+            var rng = new System.Random(987 + variant * 131);
+            for (int i = 0; i < px.Length; i++)
+                px[i] = new Color32(235, 235, 235, 255);
+            void Rect(int x0, int y0, int x1, int y1, byte v)
+            {
+                x0 = System.Math.Max(0, x0); y0 = System.Math.Max(0, y0);
+                x1 = System.Math.Min(W, x1); y1 = System.Math.Min(H, y1);
+                for (int y = y0; y < y1; y++)
+                    for (int x = x0; x < x1; x++)
+                        px[y * W + x] = new Color32(v, v, v, 255);
+            }
+            void Noise(int count, byte lo, byte hi)
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    int x = rng.Next(W), y = rng.Next(H);
+                    byte v = (byte)(lo + rng.Next(hi - lo));
+                    px[y * W + x] = new Color32(v, v, v, 255);
+                }
+            }
+            if (variant == 0)
+            {   // 鋪面：5x5 格 2m 磁磚 + 磚縫 + 骨材雜訊 + 每格明度微差
+                for (int gy = 0; gy < 5; gy++)
+                    for (int gx = 0; gx < 5; gx++)
+                    {
+                        byte v = (byte)(218 + ((gx * 7 + gy * 13) % 5) * 6);
+                        Rect(gx * 51, gy * 51, gx * 51 + 51, gy * 51 + 51, v);
+                    }
+                for (int i = 0; i <= 5; i++)
+                {
+                    Rect(i * 51 - 2, 0, i * 51 + 2, H, 120);
+                    Rect(0, i * 51 - 2, W, i * 51 + 2, 120);
+                }
+                Noise(9000, 170, 250);
+            }
+            else if (variant == 1)
+            {   // 草地：深淺斑駁 + 草葉短線
+                for (int i = 0; i < 260; i++)
+                {
+                    int x = rng.Next(W), y = rng.Next(H), r = 8 + rng.Next(26);
+                    Rect(x - r, y - r / 2, x + r, y + r / 2,
+                        (byte)(175 + rng.Next(55)));
+                }
+                for (int i = 0; i < 5200; i++)
+                {
+                    int x = rng.Next(W), y = rng.Next(H);
+                    Rect(x, y, x + 2, y + 4 + rng.Next(5),
+                        (byte)(130 + rng.Next(110)));
+                }
+            }
+            else if (variant == 2)
+            {   // 屋瓦：菱形石瓦（雄中/舊站）斜紋交錯 + 瓦列陰影
+                for (int y = 0; y < H; y++)
+                    for (int x = 0; x < W; x++)
+                    {
+                        int d1 = ((x + y) % 36 + 36) % 36;
+                        int d2 = ((x - y) % 36 + 36) % 36;
+                        byte v = (d1 < 3 || d2 < 3) ? (byte)105
+                            : (byte)(195 + ((x / 18 + y / 18) % 3) * 14);
+                        px[y * W + x] = new Color32(v, v, v, 255);
+                    }
+                for (int y = 0; y < H; y += 32) Rect(0, y, W, y + 4, 90);
+                Noise(3500, 150, 240);
+            }
+            else if (variant == 3)
+            {   // 紅磚：英式砌法磚列 + 灰縫 + 磚面明度差
+                for (int row = 0; row < 16; row++)
+                {
+                    int y0 = row * 16;
+                    int off = (row % 2) * 32;
+                    for (int col = -1; col < 5; col++)
+                    {
+                        byte v = (byte)(205 + ((row * 5 + col * 11) % 4) * 11);
+                        Rect(col * 64 + off + 2, y0 + 2,
+                             col * 64 + off + 62, y0 + 14, v);
+                    }
+                    Rect(0, y0, W, y0 + 2, 165);
+                }
+                Noise(6000, 165, 250);
+            }
+            else if (variant == 4)
+            {   // 洗石子：密佈小石粒明暗點（舊站牆面）
+                Noise(26000, 150, 252);
+                for (int i = 0; i < 1600; i++)
+                {
+                    int x = rng.Next(W), y = rng.Next(H);
+                    Rect(x, y, x + 3, y + 3, (byte)(140 + rng.Next(60)));
+                }
+            }
+            else if (variant == 5)
+            {   // 雲朵鋁板：大板分割縫 + 霧面微雜訊
+                for (int i = 0; i <= 2; i++)
+                {
+                    Rect(i * 128 - 2, 0, i * 128 + 2, H, 175);
+                    Rect(0, i * 128 - 2, W, i * 128 + 2, 175);
+                }
+                Noise(5000, 215, 248);
+            }
+            else
+            {   // 混凝土：模板縫 + 雨漬 + 雜訊
+                for (int y = 0; y < H; y += 64) Rect(0, y, W, y + 3, 170);
+                for (int x = 0; x < W; x += 128) Rect(x, 0, x + 3, H, 178);
+                for (int i = 0; i < 36; i++)
+                {
+                    int x = rng.Next(W), len = 30 + rng.Next(90);
+                    Rect(x, rng.Next(120), x + 4, rng.Next(120) + len, 185);
+                }
+                Noise(8000, 185, 248);
+            }
+            var tex = new Texture2D(W, H, TextureFormat.RGBA32, true)
+            {
+                name = "ProcTex" + variant,
+                wrapMode = TextureWrapMode.Repeat,
+                filterMode = FilterMode.Bilinear,
+                anisoLevel = 4
+            };
+            tex.SetPixels32(px);
+            tex.Apply(true, true);
+            texVariants[variant] = tex;
+            return tex;
+        }
+
+        /// <summary>紋理材質：顏色乘程序紋理（variant 見 ProceduralTexture）。</summary>
+        public static Material GetTextured(Color color, int variant,
+            float smoothness = 0.15f)
+        {
+            Resolve();
+            string key = "tex" + variant + "_"
+                         + ColorUtility.ToHtmlStringRGBA(color)
+                         + "_" + smoothness.ToString("0.00");
+            Material m;
+            if (Cache.TryGetValue(key, out m) && m != null) return m;
+            m = new Material(litShader);
+            m.name = "Sim_" + key;
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", color);
+            if (m.HasProperty("_Color")) m.SetColor("_Color", color);
+            if (m.HasProperty("_BaseMap"))
+                m.SetTexture("_BaseMap", ProceduralTexture(variant));
+            if (m.HasProperty("_MainTex"))
+                m.SetTexture("_MainTex", ProceduralTexture(variant));
+            if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", smoothness);
+            if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 0f);
+            m.enableInstancing = true;
+            Cache[key] = m;
+            return m;
+        }
+
         static Material textMaterial;
         static bool textMaterialHooked;
 
@@ -339,7 +499,8 @@ namespace KaohsiungSim.Core
         public static readonly Color SidewalkSeam = new Color(0.27f, 0.26f, 0.25f);
         public static readonly Color Green = new Color(0.14f, 0.32f, 0.13f);
         public static readonly Color GreenDark = new Color(0.09f, 0.24f, 0.11f);
-        public static readonly Color Water = new Color(0.20f, 0.45f, 0.65f);
+        public static readonly Color Water = new Color(0.16f, 0.34f, 0.46f);
+        public static readonly Color WaterBank = new Color(0.32f, 0.34f, 0.33f);
         public static readonly Color LandResidential = new Color(0.32f, 0.30f, 0.25f);
         public static readonly Color LandCommercial = new Color(0.34f, 0.28f, 0.24f);
         public static readonly Color LandIndustrial = new Color(0.30f, 0.30f, 0.32f);
@@ -357,8 +518,8 @@ namespace KaohsiungSim.Core
 
         static readonly Color[] TreeCanopies =
         {
-            new Color(0.24f, 0.48f, 0.24f), new Color(0.30f, 0.55f, 0.27f),
-            new Color(0.20f, 0.42f, 0.26f),
+            new Color(0.15f, 0.33f, 0.16f), new Color(0.18f, 0.37f, 0.17f),
+            new Color(0.12f, 0.29f, 0.17f),
         };
 
         public static Color TreeCanopy(int variant)

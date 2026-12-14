@@ -17,8 +17,8 @@ namespace KaohsiungSim.UI
     /// </summary>
     public class UpdateChecker : MonoBehaviour
     {
-        public const int CurrentVersionCode = 36;
-        public const string CurrentVersionName = "4.5";
+        public const int CurrentVersionCode = 37;
+        public const string CurrentVersionName = "4.6";
         const string VersionUrl =
             "https://raw.githubusercontent.com/justinsung10192-cmyk/transport-similator/main/update/version.json";
 

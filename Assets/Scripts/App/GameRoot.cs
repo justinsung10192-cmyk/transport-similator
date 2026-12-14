@@ -302,34 +302,37 @@ namespace KaohsiungSim.App
             {
                 // v36 高雄車站特區多角度自測（南鳥瞰/站前廣場/舊站/天棚下/
                 // 綠之丘/中山路公車站/建國電腦街/後站/東鳥瞰）
+                // v36 重做機位：真鳥瞰（高空斜俯全棚十字形+兩棟大樓）、
+                // 廣場斜角避樹陣、舊站斜前、天棚下拱肋、綠丘高斜、
+                // 校園內紅樓拱廊（非校外隔牆）
                 shots = new[]
                 {
                     new object[] { "st_aerial_south",
-                        new Vector3(6f, 58f, -455f), new Vector3(42f, 8f, -90f) },
+                        new Vector3(-270f, 265f, -640f), new Vector3(42f, 0f, -60f) },
                     new object[] { "st_plaza_ground",
-                        new Vector3(42f, 3.2f, -250f), new Vector3(42f, 11f, -175f) },
+                        new Vector3(98f, 4.5f, -250f), new Vector3(38f, 11f, -178f) },
                     new object[] { "st_oldstation",
-                        new Vector3(92f, 7f, -238f), new Vector3(42f, 9f, -180f) },
+                        new Vector3(80f, 6.5f, -234f), new Vector3(42f, 8.5f, -178f) },
                     new object[] { "st_under_canopy",
-                        new Vector3(42f, 4.5f, -32f), new Vector3(42f, 9f, -145f) },
+                        new Vector3(158f, 6f, -58f), new Vector3(18f, 15f, -98f) },
                     new object[] { "st_greenhill",
-                        new Vector3(-60f, 42f, -285f), new Vector3(90f, 19f, -45f) },
+                        new Vector3(-185f, 95f, -330f), new Vector3(85f, 20f, -45f) },
                     new object[] { "st_bus_zhongshan",
-                        new Vector3(18f, 4f, -288f), new Vector3(47f, 3f, -324f) },
+                        new Vector3(8f, 4f, -286f), new Vector3(47f, 3f, -323f) },
                     new object[] { "st_jianguo_east",
-                        new Vector3(445f, 15f, -302f), new Vector3(190f, 7f, -262f) },
+                        new Vector3(458f, 6.5f, -256f), new Vector3(218f, 7f, -272f) },
                     new object[] { "st_north",
-                        new Vector3(42f, 34f, 265f), new Vector3(42f, 10f, 35f) },
+                        new Vector3(155f, 72f, 335f), new Vector3(42f, 12f, 15f) },
                     new object[] { "st_aerial_east",
-                        new Vector3(430f, 95f, -330f), new Vector3(30f, 10f, -60f) },
+                        new Vector3(525f, 305f, -525f), new Vector3(0f, 0f, -60f) },
                     new object[] { "khs_gate",
-                        new Vector3(-426f, 4f, -258f), new Vector3(-426f, 9f, -178f) },
+                        new Vector3(-472f, 7f, -254f), new Vector3(-424f, 8f, -188f) },
                     new object[] { "khs_honglou",
-                        new Vector3(-352f, 11f, -212f), new Vector3(-432f, 7f, -164f) },
+                        new Vector3(-388f, 9f, -188f), new Vector3(-434f, 7f, -154f) },
                     new object[] { "khs_track",
-                        new Vector3(-142f, 38f, -238f), new Vector3(-235f, 2f, -145f) },
+                        new Vector3(-148f, 56f, -258f), new Vector3(-228f, 0f, -140f) },
                     new object[] { "khs_aerial",
-                        new Vector3(-430f, 85f, -345f), new Vector3(-345f, 5f, -118f) },
+                        new Vector3(-435f, 265f, -440f), new Vector3(-348f, 0f, -118f) },
                 };
             }
             foreach (object[] shot in shots)
