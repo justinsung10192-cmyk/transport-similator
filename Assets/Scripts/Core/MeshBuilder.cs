@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -17,6 +18,7 @@ namespace KaohsiungSim.Core
         readonly List<int> tris = new List<int>();
 
         public int VertexCount { get { return verts.Count; } }
+        public int TriangleCount { get { return tris.Count / 3; } }
         public bool IsEmpty { get { return tris.Count == 0; } }
 
         int AddVert(Vector3 p, Vector3 n)
@@ -194,28 +196,55 @@ namespace KaohsiungSim.Core
         }
 
         /// <summary>
-        /// 低多邊形樹冠/圓頂：上下雙錐（bipyramid），segments 預設 7。
-        /// center 為中段環中心，halfHeight 為環到頂/底尖的距離。
-        /// 每棵樹冠 2*segments 個三角形，合併進分塊 mesh 守 draw call。
+        /// 低多邊形樹冠/圓頂：三環橢球（取代上下雙錐的菱形讀感，
+        /// v36 截圖親檢）。環高 -0.55/+0.05/+0.60（相對 halfHeight），
+        /// 半徑依橢球收分並加確定性微擾（依中心座標雜湊，同位置
+        /// 每幀/每建置一致），使樹冠輪廓圓潤不規則。每棵
+        /// 6*segments 個三角形，合併進分塊 mesh 守 draw call。
         /// </summary>
         public void AddCanopy(Vector3 center, float radius, float halfHeight, int segments = 7)
         {
             if (radius <= 0f || halfHeight <= 0f || segments < 3) return;
-            Vector3 top = center + Vector3.up * halfHeight;
-            Vector3 bottom = center - Vector3.up * halfHeight;
+            // v36 重做：共享頂點+橢球平滑法線（舊版逐面法線呈菱形傘面）。
+            float[] levels = { -0.72f, -0.38f, 0.0f, 0.38f, 0.72f };
+            float seed = Mathf.Sin(center.x * 12.9898f + center.z * 78.233f) * 43758.5453f;
+            seed -= Mathf.Floor(seed);
+            var ringIdx = new int[levels.Length][];
+            for (int r = 0; r < levels.Length; r++)
+            {
+                float f = levels[r];
+                float ringR = radius * Mathf.Sqrt(Mathf.Max(0.04f, 1f - f * f));
+                ringIdx[r] = new int[segments];
+                for (int i = 0; i < segments; i++)
+                {
+                    float a = i * Mathf.PI * 2f / segments + seed * 0.6f;
+                    float jitter = 1f + 0.13f * Mathf.Sin(seed * 39f + i * 2.399f + r * 1.7f);
+                    Vector3 pos = center + new Vector3(
+                        Mathf.Cos(a) * ringR * jitter, f * halfHeight,
+                        Mathf.Sin(a) * ringR * jitter);
+                    // 橢球梯度法線
+                    Vector3 n = new Vector3(
+                        Mathf.Cos(a) / Mathf.Max(radius, 0.01f),
+                        f / Mathf.Max(halfHeight, 0.01f),
+                        Mathf.Sin(a) / Mathf.Max(radius, 0.01f)).normalized;
+                    ringIdx[r][i] = AddVert(pos, n);
+                }
+            }
+            int top = AddVert(center + Vector3.up * halfHeight, Vector3.up);
+            int bottom = AddVert(center - Vector3.up * halfHeight, Vector3.down);
+            for (int r = 0; r < levels.Length - 1; r++)
+                for (int i = 0; i < segments; i++)
+                {
+                    int j = (i + 1) % segments;
+                    AddTri(ringIdx[r][j], ringIdx[r][i], ringIdx[r + 1][i]);
+                    AddTri(ringIdx[r][j], ringIdx[r + 1][i], ringIdx[r + 1][j]);
+                }
+            int last = levels.Length - 1;
             for (int i = 0; i < segments; i++)
             {
-                float a0 = i * Mathf.PI * 2f / segments;
-                float a1 = (i + 1) * Mathf.PI * 2f / segments;
-                Vector3 p0 = center + new Vector3(Mathf.Cos(a0) * radius, 0f, Mathf.Sin(a0) * radius);
-                Vector3 p1 = center + new Vector3(Mathf.Cos(a1) * radius, 0f, Mathf.Sin(a1) * radius);
-                // winding 使法線朝外（Unity 左手座標，與 AddCylinder 一致）
-                Vector3 nTop = Vector3.Cross(p0 - p1, top - p1).normalized;
-                if (nTop.sqrMagnitude < 0.5f) nTop = Vector3.up;
-                AddTri(AddVert(p1, nTop), AddVert(p0, nTop), AddVert(top, nTop));
-                Vector3 nBot = Vector3.Cross(p1 - p0, bottom - p0).normalized;
-                if (nBot.sqrMagnitude < 0.5f) nBot = Vector3.down;
-                AddTri(AddVert(p0, nBot), AddVert(p1, nBot), AddVert(bottom, nBot));
+                int j = (i + 1) % segments;
+                AddTri(ringIdx[last][j], ringIdx[last][i], top);
+                AddTri(ringIdx[0][i], ringIdx[0][j], bottom);
             }
         }
 
@@ -337,6 +366,317 @@ namespace KaohsiungSim.Core
                 new Vector3(thickness, thickness, len), rot);
         }
 
+
+        // ================= v36 重做：去方塊原語 =================
+
+        /// <summary>平滑法線三角形（高度場/掃掠共用）。</summary>
+        public void AddTriSmooth(Vector3 a, Vector3 b, Vector3 c,
+            Vector3 na, Vector3 nb, Vector3 nc)
+        {
+            AddTri(AddVert(a, na), AddVert(b, nb), AddVert(c, nc));
+        }
+
+        /// <summary>
+        /// 高度場格網（天棚拱頂/綠丘）：height(x,z) 給高度、inside(x,z)
+        /// 決定格是否繪製（格中心判定，邊緣呈波浪鋸齒由細格距控制）。
+        /// 共享頂點+有限差分平滑法線；flip 繪底面。uvScale 為每公尺
+        /// UV 單位（紋理平鋪密度可控）。
+        /// </summary>
+        public void AddHeightFieldGrid(float originX, float originZ,
+            float stepX, float stepZ, int nx, int nz,
+            Func<float, float, float> height,
+            Func<float, float, bool> inside,
+            bool flip = false, float uvScale = 0.1f)
+        {
+            if (height == null || inside == null || nx < 1 || nz < 1) return;
+            var idx = new int[(nx + 1) * (nz + 1)];
+            for (int iz = 0; iz <= nz; iz++)
+                for (int ix = 0; ix <= nx; ix++)
+                {
+                    float x = originX + ix * stepX;
+                    float z = originZ + iz * stepZ;
+                    float h = height(x, z);
+                    float e = Mathf.Max(stepX, stepZ) * 0.5f;
+                    float dhx = (height(x + e, z) - height(x - e, z)) / (2f * e);
+                    float dhz = (height(x, z + e) - height(x, z - e)) / (2f * e);
+                    Vector3 n = new Vector3(-dhx, 1f, -dhz).normalized;
+                    if (flip) n = -n;
+                    idx[iz * (nx + 1) + ix] = AddVert(new Vector3(x, h, z), n,
+                        new Vector2(x * uvScale, z * uvScale));
+                }
+            for (int iz = 0; iz < nz; iz++)
+                for (int ix = 0; ix < nx; ix++)
+                {
+                    float cx = originX + (ix + 0.5f) * stepX;
+                    float cz = originZ + (iz + 0.5f) * stepZ;
+                    if (!inside(cx, cz)) continue;
+                    int a = idx[iz * (nx + 1) + ix];
+                    int b = idx[iz * (nx + 1) + ix + 1];
+                    int c = idx[(iz + 1) * (nx + 1) + ix + 1];
+                    int d = idx[(iz + 1) * (nx + 1) + ix];
+                    // 左手座標：a-d-c / a-c-b 法線朝上
+                    if (!flip) { AddTri(a, d, c); AddTri(a, c, b); }
+                    else { AddTri(a, c, d); AddTri(a, b, c); }
+                }
+        }
+
+        /// <summary>圓角矩形佔地點（xz，中心原點，逆時針）。</summary>
+        public static List<Vector2> RoundedRectPoints(float width, float depth,
+            float radius, int cornerSegments = 4)
+        {
+            float r = Mathf.Clamp(radius, 0f,
+                Mathf.Min(width, depth) * 0.5f - 0.01f);
+            var pts = new List<Vector2>();
+            float[] cx = { width * 0.5f - r, -width * 0.5f + r,
+                           -width * 0.5f + r, width * 0.5f - r };
+            float[] cz = { depth * 0.5f - r, depth * 0.5f - r,
+                           -depth * 0.5f + r, -depth * 0.5f + r };
+            float[] a0 = { 0f, 90f, 180f, 270f };
+            for (int k = 0; k < 4; k++)
+                for (int i = 0; i <= cornerSegments; i++)
+                {
+                    float a = (a0[k] + i * 90f / cornerSegments) * Mathf.Deg2Rad;
+                    pts.Add(new Vector2(cx[k] + Mathf.Cos(a) * r,
+                                        cz[k] + Mathf.Sin(a) * r));
+                }
+            return pts;
+        }
+
+        /// <summary>
+        /// 圓角盒：圓角矩形佔地擠出+上下倒角環（去方塊量體/大樓裙樓/
+        /// 候車亭頂）。yaw 旋轉，center 為幾何中心。
+        /// </summary>
+        public void AddRoundedBox(Vector3 center, Vector3 size, float radius,
+            float yawDeg = 0f, int cornerSegments = 4)
+        {
+            float r = Mathf.Clamp(radius, 0.01f,
+                Mathf.Min(Mathf.Min(size.x, size.z) * 0.5f - 0.01f,
+                          size.y * 0.5f - 0.01f));
+            Quaternion rot = Quaternion.Euler(0f, yawDeg, 0f);
+            // 四層環：底倒角/底直/頂直/頂倒角（inset, yOffset）
+            float[] insets = { r, 0f, 0f, r };
+            float[] ys = { -size.y * 0.5f, -size.y * 0.5f + r,
+                           size.y * 0.5f - r, size.y * 0.5f };
+            var rings = new List<Vector3>[4];
+            for (int k = 0; k < 4; k++)
+            {
+                List<Vector2> pts = RoundedRectPoints(
+                    size.x - insets[k] * 2f, size.z - insets[k] * 2f,
+                    Mathf.Max(0.05f, r - insets[k] * 0.6f), cornerSegments);
+                rings[k] = new List<Vector3>();
+                for (int i = 0; i < pts.Count; i++)
+                    rings[k].Add(center + rot * new Vector3(pts[i].x, ys[k], pts[i].y));
+            }
+            int n = rings[0].Count;
+            for (int k = 0; k < 3; k++)
+                for (int i = 0; i < n; i++)
+                {
+                    int j = (i + 1) % n;
+                    AddQuad(rings[k][j], rings[k][i], rings[k + 1][i], rings[k + 1][j]);
+                }
+            // 頂/底扇形
+            Vector3 topC = center + Vector3.up * (size.y * 0.5f);
+            Vector3 botC = center - Vector3.up * (size.y * 0.5f);
+            for (int i = 0; i < n; i++)
+            {
+                int j = (i + 1) % n;
+                AddTriSmooth(rings[3][j], rings[3][i], topC,
+                    Vector3.up, Vector3.up, Vector3.up);
+                AddTriSmooth(rings[0][i], rings[0][j], botC,
+                    Vector3.down, Vector3.down, Vector3.down);
+            }
+        }
+
+        /// <summary>
+        /// 沿折線掃掠圓管（桁架拱肋/扶手/棕櫚葉柄/唐破風飾條）：
+        /// 半徑可收分，平滑法線，端蓋扇形。
+        /// </summary>
+        public void AddSweepTube(IList<Vector3> points, float radiusStart,
+            float radiusEnd, int segments = 7)
+        {
+            if (points == null || points.Count < 2 || segments < 3) return;
+            var rings = new int[points.Count][];
+            Vector3 prevNormal = Vector3.zero;
+            for (int i = 0; i < points.Count; i++)
+            {
+                Vector3 tangent;
+                if (i == 0) tangent = points[1] - points[0];
+                else if (i == points.Count - 1)
+                    tangent = points[i] - points[i - 1];
+                else tangent = points[i + 1] - points[i - 1];
+                if (tangent.sqrMagnitude < 1e-8f) tangent = Vector3.forward;
+                tangent.Normalize();
+                Vector3 normal = Vector3.Cross(Vector3.up, tangent);
+                if (normal.sqrMagnitude < 0.01f)
+                    normal = Vector3.Cross(Vector3.right, tangent);
+                normal.Normalize();
+                if (prevNormal != Vector3.zero
+                    && Vector3.Dot(normal, prevNormal) < 0f) normal = -normal;
+                prevNormal = normal;
+                Vector3 binormal = Vector3.Cross(tangent, normal).normalized;
+                float t = points.Count == 1 ? 0f
+                    : (float)i / (points.Count - 1);
+                float r = Mathf.Lerp(radiusStart, radiusEnd, t);
+                rings[i] = new int[segments];
+                for (int k = 0; k < segments; k++)
+                {
+                    float a = k * Mathf.PI * 2f / segments;
+                    Vector3 dir = normal * Mathf.Cos(a) + binormal * Mathf.Sin(a);
+                    rings[i][k] = AddVert(points[i] + dir * r, dir);
+                }
+            }
+            for (int i = 0; i < points.Count - 1; i++)
+                for (int k = 0; k < segments; k++)
+                {
+                    int j = (k + 1) % segments;
+                    AddTri(rings[i][j], rings[i][k], rings[i + 1][k]);
+                    AddTri(rings[i][j], rings[i + 1][k], rings[i + 1][j]);
+                }
+            // 端蓋
+            Vector3 t0 = (points[1] - points[0]).normalized;
+            Vector3 t1 = (points[points.Count - 1]
+                          - points[points.Count - 2]).normalized;
+            int c0 = AddVert(points[0], -t0);
+            int c1 = AddVert(points[points.Count - 1], t1);
+            for (int k = 0; k < segments; k++)
+            {
+                int j = (k + 1) % segments;
+                AddTri(c0, rings[0][k], rings[0][j]);
+                AddTri(c1, rings[points.Count - 1][j],
+                       rings[points.Count - 1][k]);
+            }
+        }
+
+        /// <summary>
+        /// 旋轉體（花托柱 capital/燈籠/柱身分節/噴泉盆）：profile 為
+        /// (半徑, 高度) 由下而上，繞 Y 軸，平滑法線。
+        /// </summary>
+        public void AddLathe(Vector3 baseCenter, IList<Vector2> profile,
+            int segments = 12)
+        {
+            if (profile == null || profile.Count < 2 || segments < 3) return;
+            var rings = new int[profile.Count][];
+            for (int i = 0; i < profile.Count; i++)
+            {
+                // profile 切線 -> 法線（徑向/垂直分量）
+                Vector2 tang;
+                if (i == 0) tang = profile[1] - profile[0];
+                else if (i == profile.Count - 1)
+                    tang = profile[i] - profile[i - 1];
+                else tang = profile[i + 1] - profile[i - 1];
+                if (tang.sqrMagnitude < 1e-8f) tang = Vector2.up;
+                tang.Normalize();
+                rings[i] = new int[segments];
+                for (int k = 0; k < segments; k++)
+                {
+                    float a = k * Mathf.PI * 2f / segments;
+                    Vector3 radial = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                    Vector3 pos = baseCenter + radial * profile[i].x
+                                  + Vector3.up * profile[i].y;
+                    Vector3 n = (radial * tang.y
+                                 - Vector3.up * tang.x).normalized;
+                    if (n.sqrMagnitude < 0.5f) n = radial;
+                    rings[i][k] = AddVert(pos, n);
+                }
+            }
+            for (int i = 0; i < profile.Count - 1; i++)
+                for (int k = 0; k < segments; k++)
+                {
+                    int j = (k + 1) % segments;
+                    AddTri(rings[i][j], rings[i][k], rings[i + 1][k]);
+                    AddTri(rings[i][j], rings[i + 1][k], rings[i + 1][j]);
+                }
+        }
+
+        /// <summary>
+        /// 拱形面板（真拱窗/拱廊開口/唐破風山牆）：矩形+半圓拱頂輪廓
+        /// 擠出 depth。center 為面板中心，yaw 使 +z 面朝外（同 AddBox）。
+        /// height 含拱頂；拱半徑 = width/2（width&gt;height 時自動夾）。
+        /// </summary>
+        public void AddArchPanel(Vector3 center, float width, float height,
+            float depth, float yawDeg = 0f, int archSegments = 9)
+        {
+            float r = Mathf.Min(width * 0.5f, height * 0.62f);
+            float springY = height * 0.5f - r; // 拱起點（相對中心）
+            var outline = new List<Vector2>();
+            outline.Add(new Vector2(-width * 0.5f, -height * 0.5f));
+            outline.Add(new Vector2(width * 0.5f, -height * 0.5f));
+            outline.Add(new Vector2(width * 0.5f, springY));
+            for (int i = 1; i < archSegments; i++)
+            {
+                float a = i * Mathf.PI / archSegments;
+                outline.Add(new Vector2(Mathf.Cos(a) * r,
+                                        springY + Mathf.Sin(a) * r));
+            }
+            outline.Add(new Vector2(-width * 0.5f, springY));
+            Quaternion rot = Quaternion.Euler(0f, yawDeg, 0f);
+            int n = outline.Count;
+            var front = new Vector3[n];
+            var back = new Vector3[n];
+            for (int i = 0; i < n; i++)
+            {
+                front[i] = center + rot * new Vector3(outline[i].x,
+                    outline[i].y, depth * 0.5f);
+                back[i] = center + rot * new Vector3(outline[i].x,
+                    outline[i].y, -depth * 0.5f);
+            }
+            Vector3 fwd = rot * Vector3.forward;
+            // 前/後面扇形（輪廓近凸，中心扇形安全）
+            for (int i = 0; i < n; i++)
+            {
+                int j = (i + 1) % n;
+                AddTriSmooth(center + fwd * (depth * 0.5f), front[i], front[j],
+                    fwd, fwd, fwd);
+                AddTriSmooth(center - fwd * (depth * 0.5f), back[j], back[i],
+                    -fwd, -fwd, -fwd);
+                AddQuad(back[i], back[j], front[j], front[i]);
+            }
+        }
+
+        /// <summary>
+        /// 真四坡頂（紅樓/舊站）：矩形簷口收至水平屋脊（沿本地 x），
+        /// 兩端三角坡面+前後梯形坡面，UV 依公尺供瓦紋理平鋪，
+        /// 簷口底面封口。center 為 xz 中心（y 忽略）。
+        /// </summary>
+        public void AddHipRoof(Vector3 center, Vector2 baseSize,
+            float ridgeLength, float baseY, float topY, float yawDeg = 0f,
+            float uvScale = 0.25f)
+        {
+            Quaternion rot = Quaternion.Euler(0f, yawDeg, 0f);
+            float hx = baseSize.x * 0.5f, hz = baseSize.y * 0.5f;
+            float hr = Mathf.Clamp(ridgeLength * 0.5f, 0.01f, hx - 0.01f);
+            Vector3 P(float x, float y, float z)
+            {
+                return center + rot * new Vector3(x, y, z);
+            }
+            Vector3 b0 = P(-hx, baseY, -hz), b1 = P(hx, baseY, -hz);
+            Vector3 b2 = P(hx, baseY, hz), b3 = P(-hx, baseY, hz);
+            Vector3 r0 = P(-hr, topY, 0f), r1 = P(hr, topY, 0f);
+            float slope = Mathf.Sqrt(hz * hz + (topY - baseY) * (topY - baseY));
+            // 前坡 (+z) / 後坡 (-z)：梯形
+            AddQuadUv(b3, b2, r1, r0,
+                new Vector2(-hx * uvScale, 0f), new Vector2(hx * uvScale, 0f),
+                new Vector2(hr * uvScale, slope * uvScale),
+                new Vector2(-hr * uvScale, slope * uvScale));
+            AddQuadUv(b1, b0, r0, r1,
+                new Vector2(-hx * uvScale, 0f), new Vector2(hx * uvScale, 0f),
+                new Vector2(-hr * uvScale, slope * uvScale),
+                new Vector2(hr * uvScale, slope * uvScale));
+            // 兩端三角坡面
+            AddTriSmooth(b2, b1, r1,
+                Vector3.Cross(b1 - b2, r1 - b2).normalized,
+                Vector3.Cross(b1 - b2, r1 - b2).normalized,
+                Vector3.Cross(b1 - b2, r1 - b2).normalized);
+            AddTriSmooth(b0, b3, r0,
+                Vector3.Cross(b3 - b0, r0 - b0).normalized,
+                Vector3.Cross(b3 - b0, r0 - b0).normalized,
+                Vector3.Cross(b3 - b0, r0 - b0).normalized);
+            // 簷口底封口（仰望不透空）
+            AddQuad(b0, b1, b2, b3);
+            // 屋脊壓條
+            AddSweepTube(new List<Vector3> { r0, r1 }, 0.16f, 0.16f, 6);
+        }
+
         public Mesh Build(string name)
         {
             if (IsEmpty) return null;
@@ -422,6 +762,19 @@ namespace KaohsiungSim.Core
                         if (PointInTriangle(polygon[k], a, b, c)) { contains = true; break; }
                     }
                     if (contains) continue;
+                    // v38：耳的對角線不得穿越多邊形其他邊。大型凹多邊形
+                    // （愛河/前鎮河等水體）只查「頂點在耳內」會漏掉邊穿越，
+                    // 產生溢出到陸地的大三角面（西側亮藍水面根因）。
+                    bool crosses = false;
+                    for (int j = 0; j < idx.Count; j++)
+                    {
+                        int e0 = idx[j], e1 = idx[(j + 1) % idx.Count];
+                        if (e0 == iPrev || e0 == iNext || e1 == iPrev || e1 == iNext)
+                            continue;
+                        if (SegmentsCross(a, c, polygon[e0], polygon[e1]))
+                        { crosses = true; break; }
+                    }
+                    if (crosses) continue;
                     // xz 平面 CCW 三角形，呼叫端反轉 winding 使法線朝上
                     result.Add(iPrev); result.Add(iCur); result.Add(iNext);
                     idx.RemoveAt(i);
@@ -435,6 +788,15 @@ namespace KaohsiungSim.Core
                 result.Add(idx[0]); result.Add(idx[1]); result.Add(idx[2]);
             }
             return result;
+        }
+
+        /// <summary>兩線段是否真交（共端點/共線重疊不算）。</summary>
+        static bool SegmentsCross(Vector2 p1, Vector2 p2, Vector2 p3, Vector2 p4)
+        {
+            float d1 = Cross(p3, p4, p1), d2 = Cross(p3, p4, p2);
+            float d3 = Cross(p1, p2, p3), d4 = Cross(p1, p2, p4);
+            return ((d1 > 1e-9f && d2 < -1e-9f) || (d1 < -1e-9f && d2 > 1e-9f))
+                && ((d3 > 1e-9f && d4 < -1e-9f) || (d3 < -1e-9f && d4 > 1e-9f));
         }
 
         static float Cross(Vector2 a, Vector2 b, Vector2 c)

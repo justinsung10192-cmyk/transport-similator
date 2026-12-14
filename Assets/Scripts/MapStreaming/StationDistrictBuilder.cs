@@ -259,7 +259,8 @@ namespace KaohsiungSim.MapStreaming
             }
         }
 
-        /// <summary>琉球松（雄中前庭）：斜幹+三層扁平傘冠。</summary>
+        /// <summary>琉球松（雄中前庭）：斜幹分叉+多團針葉墊（v38 去圓盤感：
+        /// 每層 5 團小冠錯落、枝條連到各團，不再是單片扁圓盤）。</summary>
         static void PineTree(Vector2 at, float baseY, float scale, int variant)
         {
             Vector3 baseP = new Vector3(at.x, baseY, at.y);
@@ -272,16 +273,28 @@ namespace KaohsiungSim.MapStreaming
                 top }, 0.30f * scale, 0.14f * scale, 7);
             for (int tier = 0; tier < 3; tier++)
             {
-                float ty = baseY + (3.1f + tier * 1.05f) * scale;
-                float tr = (2.9f - tier * 0.65f) * scale;
+                float ty = baseY + (3.0f + tier * 1.0f) * scale;
+                float tr = (2.5f - tier * 0.55f) * scale;
                 Vector3 c = baseP + lean * ((0.55f + tier * 0.3f) * scale)
                             + Vector3.up * (ty - baseY);
-                (tier % 2 == 0 ? GreenDark : Green).AddCanopy(
-                    c, tr, 0.55f * scale, 10);
-                Vector3 c2 = c + new Vector3(Mathf.Cos(a + 2.1f), 0f,
-                    Mathf.Sin(a + 2.1f)) * (tr * 0.62f);
-                Green.AddCanopy(c2 + Vector3.up * (0.3f * scale),
-                    tr * 0.55f, 0.45f * scale, 8);
+                for (int k = 0; k < 5; k++)
+                {
+                    float ang = a + tier * 0.9f + k * (Mathf.PI * 2f / 5f)
+                                + ((k * 37 + variant * 11) % 10) * 0.05f;
+                    float dist = k == 0 ? 0f : tr * (0.55f + (k % 3) * 0.16f);
+                    Vector3 pad = c + new Vector3(Mathf.Cos(ang), 0f,
+                        Mathf.Sin(ang)) * dist
+                        + Vector3.up * (((k * 29 + tier * 7) % 5) - 2)
+                            * 0.09f * scale;
+                    float pr = tr * (k == 0 ? 0.52f : 0.40f + (k % 3) * 0.05f);
+                    if (k > 0)
+                        Trunk.AddSweepTube(new List<Vector3> {
+                            c - Vector3.up * (0.25f * scale),
+                            (c + pad) * 0.5f, pad }, 0.07f * scale,
+                            0.04f * scale, 5);
+                    ((tier + k) % 2 == 0 ? GreenDark : Green).AddCanopy(
+                        pad, pr, pr * 0.42f, 9);
+                }
             }
         }
 
@@ -2099,9 +2112,12 @@ namespace KaohsiungSim.MapStreaming
                     BrickTex.AddArchPanel(
                         new Vector3(xm, archY, corridorZ),
                         bayW - 0.55f, 1.9f, 0.5f, 180f, 11);
-                    DarkSteel.AddArchPanel(
-                        new Vector3(xm, archY - 0.12f, corridorZ - 0.06f),
-                        bayW - 1.25f, 1.55f, 0.54f, 180f, 11);
+                    // v38：拱內面改暖灰並退後 0.55m 讀出廊道深度，
+                    // 不再是貼在柱面的深色實心板
+                    Colored("khs_arch_shade", new Color(0.45f, 0.38f, 0.33f))
+                        .AddArchPanel(
+                        new Vector3(xm, archY - 0.12f, corridorZ + 0.55f),
+                        bayW - 1.25f, 1.55f, 0.18f, 180f, 11);
                     // 拱心白石
                     Cream.AddBox(new Vector3(xm, archY + 0.88f,
                             corridorZ - 0.30f),

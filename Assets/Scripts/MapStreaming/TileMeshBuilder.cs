@@ -71,6 +71,46 @@ namespace KaohsiungSim.MapStreaming
             public bool CastShadow;
         }
 
+
+        /// <summary>
+        /// v36 重做特區抑制區：高雄車站天棚覆蓋（677x340m 十字有機形
+        /// 近似橢圓）+站前廣場+雄中校園核心內，通用 OSM 建築與程序
+        /// 補房不得穿透天棚/壓住精做量體。回傳 true 且 maxHeight&lt;=0
+        /// 表示完全跳過；maxHeight&gt;0 表示限高（外圍過渡帶）。
+        /// 地標專屬建模（TryBuildBuilding 命中）在抑制檢查之前，不受影響。
+        /// </summary>
+        public static bool InStationDistrict(Vector2 p, out float maxHeight)
+        {
+            maxHeight = -1f;
+            // 天棚核心：與 StationDistrictBuilder 相同十字葉瓣形
+            // （橢圓會誤殺西南/東南象限的國城/港務/長明等真實建築）
+            float q = CanopyLobeQ(p.x, p.y, 42f, -42f, 338f, 108f);
+            q = Mathf.Min(q, CanopyLobeQ(p.x, p.y, 42f, -48f, 92f, 168f));
+            q = Mathf.Min(q, CanopyLobeQ(p.x, p.y, -28f, -178f, 95f, 58f));
+            q = Mathf.Min(q, CanopyLobeQ(p.x, p.y, 112f, -178f, 95f, 58f));
+            bool notch = CanopyLobeQ(p.x, p.y, 42f, -204f, 42f, 54f) < 1.0f;
+            if (q < 1.02f && !notch) return true;
+            // 站前廣場/舊站中軸 + 兩棟大樓南帶（窄帶，不含周邊街廓）
+            if (p.x > -35f && p.x < 120f && p.y > -248f && p.y < -148f)
+                return true;
+            if (p.x > -145f && p.x < 230f && p.y > -248f && p.y < -196f)
+                return true;
+            // 雄中校園：限高不跳過（保留體育館等校舍量體）
+            if (p.x > -520f && p.x < -150f && p.y > -225f && p.y < -25f)
+            { maxHeight = 20f; return true; }
+            // 過渡帶限高，避免通用高樓貼棚穿透讀感
+            if (q < 1.28f && !notch) { maxHeight = 16f; return true; }
+            return false;
+        }
+
+        static float CanopyLobeQ(float x, float z, float cx, float cz,
+            float rx, float rz)
+        {
+            float dx = Mathf.Abs(x - cx) / rx;
+            float dz = Mathf.Abs(z - cz) / rz;
+            return Mathf.Pow(dx, 2.6f) + Mathf.Pow(dz, 2.6f);
+        }
+
         public static BuiltTile Build(MapTileData data, Transform parent)
         {
             var built = new BuiltTile();
@@ -90,7 +130,13 @@ namespace KaohsiungSim.MapStreaming
                         int us = key.IndexOf('_');
                         if (us > 6) int.TryParse(key.Substring(6, us - 6), out facadeVariant);
                     }
-                    b = new Bucket { Material = key.StartsWith("facade") ? SimMaterials.GetFacade(color, facadeVariant) : SimMaterials.Get(color, false, smoothness), CastShadow = shadow };
+                    int texVariant = -1;
+                    if (key.StartsWith("tex"))
+                    {
+                        int us2 = key.IndexOf('_');
+                        if (us2 > 3) int.TryParse(key.Substring(3, us2 - 3), out texVariant);
+                    }
+                    b = new Bucket { Material = key.StartsWith("facade") ? SimMaterials.GetFacade(color, facadeVariant) : texVariant >= 0 ? SimMaterials.GetTextured(color, texVariant, smoothness) : SimMaterials.Get(color, false, smoothness), CastShadow = shadow };
                     buckets[key] = b;
                 }
                 return b;
@@ -119,7 +165,13 @@ namespace KaohsiungSim.MapStreaming
                         break;
                     case "water":
                         foreach (List<Vector2> ring in f.PolygonRings())
-                            GetBucket("water", SimPalette.Water, false, 0.6f).Builder.AddFlatPolygon(ring, 0.045f);
+                        {
+                            // v36：幸福川等市區河道加深色護岸邊帶，
+                            // 避免水面讀感為亮藍色帶（位置為 OSM 真實水體）
+                            GetBucket("water_bank", SimPalette.WaterBank, false, 0.15f)
+                                .Builder.AddRibbon(ring, 1.6f, 0.04f);
+                            GetBucket("water", SimPalette.Water, false, 0.35f).Builder.AddFlatPolygon(ring, 0.045f);
+                        }
                         break;
                     case "landuse":
                         if (!LandmarkBuilder.TryBuildLanduse(f, GetBucket, built))
@@ -128,11 +180,11 @@ namespace KaohsiungSim.MapStreaming
                     case "railway": BuildRailway(f, GetBucket, built); break;
                     case "waterway":
                         if (f.Points != null)
-                            GetBucket("water", SimPalette.Water, false, 0.6f).Builder.AddRibbon(f.Points, 3f, 0.04f);
+                            GetBucket("water", SimPalette.Water, false, 0.35f).Builder.AddRibbon(f.Points, 3f, 0.04f);
                         break;
                     case "coastline":
                         if (f.Points != null)
-                            GetBucket("water", SimPalette.Water, false, 0.6f).Builder.AddRibbon(f.Points, 8f, 0.02f);
+                            GetBucket("water", SimPalette.Water, false, 0.35f).Builder.AddRibbon(f.Points, 8f, 0.02f);
                         break;
                     case "transit_node":
                         if (!LandmarkBuilder.TryBuildTransit(f, GetBucket, built))
@@ -259,15 +311,17 @@ namespace KaohsiungSim.MapStreaming
 
             // v9 街道家具：主要道路（primary/secondary/tertiary 種樹，
             // trunk 另加路燈；motorway/*_link 匝道不放，避免侵入高速路肩近似錯誤）
-            // v34：寬次要道路（residential/unclassified 且寬>=9m，如 83 起點
-            // 中崙一帶）原本完全無樹/燈/停放車輛，截圖讀感為空曠空地；
-            // 納入街道家具與路緣停放（每 tile 上限不變，效能守恆）。
+            // v34：寬次要道路納入街道家具（每 tile 上限不變，效能守恆）。
+            // v36 修正：83 起點 tile_10_-9 道路 width_m 一律為依等級估計
+            // 的 7/6m，原 >=9m 門檻永不成立、家具全為 0；residential/
+            // unclassified 估計寬 7m 即視為主要次要路（6m 巷道仍排除，
+            // 避免樹幹壓入騎樓）。路緣停放維持 >=9m，窄路不停車堵道。
             bool wideMinor = (highway == "residential" || highway == "unclassified")
-                             && width >= 9f;
+                             && width >= 7f;
             bool treeRoad = highway == "primary" || highway == "secondary"
                             || highway == "tertiary" || wideMinor;
             bool lampRoad = treeRoad || highway == "trunk";
-            if (lampRoad && width >= 8f
+            if (lampRoad && (width >= 8f || wideMinor)
                 && (budget.Trees < MaxTreesPerTile || budget.Lamps < MaxLampsPerTile))
                 BuildStreetFurniture(f, width, treeRoad, getBucket, budget);
             if (!isPath && (isMajor || wideMinor) && width >= 9f && budget.Parked < 90)
@@ -680,6 +734,13 @@ namespace KaohsiungSim.MapStreaming
                 ? MeshBuilder.Centroid(MeshBuilder.CleanPolygon(preRings[0]))
                 : Vector2.zero;
             float height = BuildingGenerator.ResolveHeight(f, preArea, preCentroid);
+            // v36 特區抑制：區內通用建築跳過、過渡帶限高（防穿透天棚）
+            float districtCap;
+            if (InStationDistrict(preCentroid, out districtCap))
+            {
+                if (districtCap <= 0f) { built.SkippedBuildings++; return; }
+                height = Mathf.Min(height, districtCap);
+            }
             Color wall = SimPalette.BuildingWall(f.Id);
             int variant = SimPalette.FacadeVariant(f.Id, height);
             string wallKey = "facade" + variant + "_" + ColorUtility.ToHtmlStringRGB(wall);

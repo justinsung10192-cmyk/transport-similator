@@ -187,6 +187,42 @@ def enrich(feature, tags):
     return feature
 
 
+def stitch_relation_rings(segments):
+    """Join relation outer member ways into closed rings by endpoint.
+
+    Member ways are open segments, not polygons; emitting them raw made
+    the client fill the land enclosed by each segment's chord (Love River
+    flooding blocks west of Kaohsiung Station, fixed client-side in v38).
+    Segments that cannot close (clipped by the fetch bbox) are dropped.
+    """
+    def meet(a, b):
+        return abs(a[0] - b[0]) < 1 and abs(a[1] - b[1]) < 1
+    pool = [list(seg) for seg in segments if len(seg) >= 2]
+    out = []
+    while pool:
+        cur = pool.pop(0)
+        changed = True
+        while changed and not meet(cur[0], cur[-1]):
+            changed = False
+            for i, seg in enumerate(pool):
+                if meet(cur[-1], seg[0]):
+                    cur += seg[1:]
+                elif meet(cur[-1], seg[-1]):
+                    cur += list(reversed(seg))[1:]
+                elif meet(cur[0], seg[-1]):
+                    cur = seg[:-1] + cur
+                elif meet(cur[0], seg[0]):
+                    cur = list(reversed(seg))[:-1] + cur
+                else:
+                    continue
+                pool.pop(i)
+                changed = True
+                break
+        if len(cur) >= 4 and meet(cur[0], cur[-1]):
+            out.append(cur)
+    return out
+
+
 def convert_element(el):
     """OSM element (out geom) -> list of Unity features (relations fan out)."""
     tags = el.get("tags", {})
@@ -212,6 +248,7 @@ def convert_element(el):
                     and m.get("geometry"):
                 rings.append([list(to_local(p["lat"], p["lon"]))
                               for p in m["geometry"]])
+        rings = stitch_relation_rings(rings)
         if not rings:
             return out
         feat = {"id": f"relation/{el['id']}", "category": categorise(tags),

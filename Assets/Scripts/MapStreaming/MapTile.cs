@@ -53,13 +53,70 @@ namespace KaohsiungSim.MapStreaming
             return Tags.TryGetValue(key, out v) ? v : null;
         }
 
-        /// <summary>多邊形環清單：rings 優先，否則 points 視為單環。</summary>
+        List<List<Vector2>> stitchedRings;
+
+        /// <summary>多邊形環清單：rings 優先，否則 points 視為單環。
+        /// v38 根因修復：relation 的 rings 是未拼接的 outer member way
+        /// 分段（愛河 12 段、landuse 多數未閉合），直接當閉合多邊形填滿
+        /// 會把分段兩端連線包住的陸地整片填色（西側亮藍水面）。
+        /// 先依端點拼接成閉合環，只回傳成功閉合者；拼不起來（抓取範圍
+        /// 外缺段）寧可不填，也不溢出。</summary>
         public List<List<Vector2>> PolygonRings()
         {
-            if (Rings != null && Rings.Count > 0) return Rings;
+            if (Rings != null && Rings.Count > 0)
+            {
+                if (stitchedRings == null) stitchedRings = StitchRings(Rings);
+                return stitchedRings;
+            }
             var list = new List<List<Vector2>>();
             if (Points != null && Points.Count >= 3) list.Add(Points);
             return list;
+        }
+
+        static bool EndsMeet(Vector2 a, Vector2 b)
+        {
+            return Mathf.Abs(a.x - b.x) < 1f && Mathf.Abs(a.y - b.y) < 1f;
+        }
+
+        static List<List<Vector2>> StitchRings(List<List<Vector2>> segments)
+        {
+            var pool = new List<List<Vector2>>();
+            foreach (List<Vector2> seg in segments)
+                if (seg != null && seg.Count >= 2) pool.Add(seg);
+            var result = new List<List<Vector2>>();
+            while (pool.Count > 0)
+            {
+                var cur = new List<Vector2>(pool[0]);
+                pool.RemoveAt(0);
+                bool changed = true;
+                while (changed && !EndsMeet(cur[0], cur[cur.Count - 1]))
+                {
+                    changed = false;
+                    for (int i = 0; i < pool.Count; i++)
+                    {
+                        List<Vector2> seg = pool[i];
+                        if (EndsMeet(cur[cur.Count - 1], seg[0]))
+                            cur.AddRange(seg.GetRange(1, seg.Count - 1));
+                        else if (EndsMeet(cur[cur.Count - 1], seg[seg.Count - 1]))
+                            for (int k = seg.Count - 2; k >= 0; k--) cur.Add(seg[k]);
+                        else if (EndsMeet(cur[0], seg[seg.Count - 1]))
+                            cur.InsertRange(0, seg.GetRange(0, seg.Count - 1));
+                        else if (EndsMeet(cur[0], seg[0]))
+                        {
+                            var rev = new List<Vector2>();
+                            for (int k = seg.Count - 1; k >= 1; k--) rev.Add(seg[k]);
+                            cur.InsertRange(0, rev);
+                        }
+                        else continue;
+                        pool.RemoveAt(i);
+                        changed = true;
+                        break;
+                    }
+                }
+                if (cur.Count >= 4 && EndsMeet(cur[0], cur[cur.Count - 1]))
+                    result.Add(cur);
+            }
+            return result;
         }
     }
 

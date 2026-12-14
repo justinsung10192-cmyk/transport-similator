@@ -1,7 +1,7 @@
 {
-  "versionCode": 37,
-  "versionName": "4.6",
-  "apkUrl": "https://muse.ai/files/1543908505467031/1746111117003251/i4ctiixhnpyldat7xs8e9gh7/KaohsiungSim-universal-v37.apk",
-  "notes": "v37 綠丘/樹冠/水面降曝與紅樓機位修正",
-  "publishedAt": "2026-12-14T13:43:22.405843+00:00"
+  "versionCode": 38,
+  "versionName": "4.7",
+  "apkUrl": "https://muse.ai/files/1543908505467031/1114653378275538/vpaarecq22qyqbg2yaawmmr1/KaohsiungSim-universal-v38.apk",
+  "notes": "v38 修復 relation 未拼接環填滿陸地（愛河西側藍面）、琉球松針葉團簇、紅樓拱廊暖灰退後",
+  "publishedAt": "2026-12-14T14:32:53.922000+00:00"
 }
