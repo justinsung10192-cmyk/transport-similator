@@ -31,6 +31,7 @@ namespace KaohsiungSim.MapStreaming
             public int Crosswalks;
             public int ParkedVehicles;
             public int TrafficLights;
+            public int Arcades;
         }
 
         // v9 每 tile 硬上限（500m 分塊）：先到先得、依 feature 順序確定性填滿。
@@ -42,10 +43,11 @@ namespace KaohsiungSim.MapStreaming
         const int MaxTanksPerTile = 36;
         const int MaxShedsPerTile = 32;
         const int MaxStairwellsPerTile = 36;
+        const int MaxArcadesPerTile = 36; // v15 騎樓
 
         sealed class TileBudget
         {
-            public int Trees, Lamps, Parapets, Tanks, Sheds, Stairwells, Parked, Signals;
+            public int Trees, Lamps, Parapets, Tanks, Sheds, Stairwells, Parked, Signals, Arcades;
         }
 
         /// <summary>依 feature id + salt 的確定性雜湊（同資料每次載入結果一致）。</summary>
@@ -101,21 +103,21 @@ namespace KaohsiungSim.MapStreaming
                     case "building": BuildBuilding(f, roads, GetBucket, built, budget); break;
                     case "green":
                         foreach (List<Vector2> ring in f.PolygonRings())
-                            GetBucket("green", SimPalette.Green, false, 0.15f).Builder.AddFlatPolygon(ring, 0.02f);
+                            GetBucket("green", SimPalette.Green, false, 0.15f).Builder.AddFlatPolygon(ring, 0.045f);
                         break;
                     case "water":
                         foreach (List<Vector2> ring in f.PolygonRings())
-                            GetBucket("water", SimPalette.Water, false, 0.6f).Builder.AddFlatPolygon(ring, 0.03f);
+                            GetBucket("water", SimPalette.Water, false, 0.6f).Builder.AddFlatPolygon(ring, 0.045f);
                         break;
                     case "landuse": BuildLanduse(f, GetBucket); break;
                     case "railway": BuildRailway(f, GetBucket, built); break;
                     case "waterway":
                         if (f.Points != null)
-                            GetBucket("water", SimPalette.Water, false, 0.6f).Builder.AddRibbon(f.Points, 3f, 0.025f);
+                            GetBucket("water", SimPalette.Water, false, 0.6f).Builder.AddRibbon(f.Points, 3f, 0.04f);
                         break;
                     case "coastline":
                         if (f.Points != null)
-                            GetBucket("water", SimPalette.Water, false, 0.6f).Builder.AddRibbon(f.Points, 8f, 0.015f);
+                            GetBucket("water", SimPalette.Water, false, 0.6f).Builder.AddRibbon(f.Points, 8f, 0.02f);
                         break;
                     case "transit_node": BuildTransitNode(f, GetBucket); break;
                 }
@@ -148,6 +150,7 @@ namespace KaohsiungSim.MapStreaming
             built.SignCount = ShopSignBuilder.Build(data, roads, root.transform);
             built.Trees = budget.Trees;
             built.Lamps = budget.Lamps;
+            built.Arcades = budget.Arcades;
             built.RoofDetails = budget.Parapets + budget.Tanks
                                 + budget.Sheds + budget.Stairwells;
             return built;
@@ -167,7 +170,7 @@ namespace KaohsiungSim.MapStreaming
             if (highway == "proposed" || highway == "construction") return; // 未通車不畫
             Color color = isPath ? SimPalette.RoadPath
                         : isMajor ? SimPalette.RoadMajor : SimPalette.RoadMinor;
-            float y = isPath ? 0.04f : isMajor ? 0.07f : 0.055f;
+            float y = isPath ? 0.06f : isMajor ? 0.14f : 0.10f; // v16 拉開層距防 z-fighting
             string key = isPath ? "path" : isMajor ? "road_major" : "road_minor";
 
             // v10 人行道帶+路緣：路面下先鋪寬一圈人行道（主要路兩側各 1.9m、
@@ -178,9 +181,9 @@ namespace KaohsiungSim.MapStreaming
             {
                 float walk = isMajor ? 3.8f : 2.4f;
                 getBucket("sidewalk", SimPalette.Sidewalk, false, 0.15f).Builder
-                    .AddRibbon(f.Points, width + walk, y - 0.018f);
+                    .AddRibbon(f.Points, width + walk, y - 0.05f);
                 getBucket("curb", SimPalette.Curb, false, 0.15f).Builder
-                    .AddRibbon(f.Points, width + 0.5f, y - 0.008f);
+                    .AddRibbon(f.Points, width + 0.5f, y - 0.025f);
             }
             getBucket(key, color, false, 0.15f).Builder.AddRibbon(f.Points, width, y);
 
@@ -189,7 +192,7 @@ namespace KaohsiungSim.MapStreaming
             if (!isPath && width >= 7f)
             {
                 MeshBuilder marking = getBucket("marking", SimPalette.RoadMarking, false, 0.15f).Builder;
-                float my = y + 0.02f;
+                float my = y + 0.05f;
                 if (isMajor)
                 {
                     MeshBuilder yellow = getBucket("center_yellow", SimPalette.CenterYellow, false, 0.15f).Builder;
@@ -206,9 +209,9 @@ namespace KaohsiungSim.MapStreaming
                     // 路緣紅線：12m 畫/18m 空的間歇段（出入口近似缺口，依 id 相位）
                     MeshBuilder red = getBucket("curb_red", SimPalette.CurbRed, false, 0.15f).Builder;
                     float curbEdge = width * 0.5f + 0.12f;
-                    AddDashes(red, OffsetPolyline(f.Points, curbEdge), 12f, 18f, 0.2f, y + 0.005f,
+                    AddDashes(red, OffsetPolyline(f.Points, curbEdge), 12f, 18f, 0.2f, y + 0.02f,
                         Hash(f.Id, 31000) % 30);
-                    AddDashes(red, OffsetPolyline(f.Points, -curbEdge), 12f, 18f, 0.2f, y + 0.005f,
+                    AddDashes(red, OffsetPolyline(f.Points, -curbEdge), 12f, 18f, 0.2f, y + 0.02f,
                         Hash(f.Id, 32000) % 30);
                 }
                 else
@@ -543,19 +546,19 @@ namespace KaohsiungSim.MapStreaming
                     for (int b = 0; b < bars; b++)
                     {
                         Vector2 c = arm.Node + arm.Dir * offset + perp * (start + b * 0.9f);
-                        marking.AddFlatQuad(new Vector3(c.x, 0f, c.y), fwd, 0.45f, 3f, 0.095f);
+                        marking.AddFlatQuad(new Vector3(c.x, 0f, c.y), fwd, 0.45f, 3f, 0.19f);
                     }
                     // 停止線（斑馬線外側 0.8m）
                     Vector2 s = arm.Node + arm.Dir * (offset + 2.3f);
                     marking.AddFlatQuad(new Vector3(s.x, 0f, s.y), fwd,
-                        arm.Width - 1.2f, 0.4f, 0.095f);
+                        arm.Width - 1.2f, 0.4f, 0.19f);
                     // v12 機車待轉格（停止線外側白框，台灣路口近似）
                     Vector2 boxC = arm.Node + arm.Dir * (offset + 4.6f)
                                    + perp * (arm.Width * 0.28f);
                     float bw = Mathf.Min(4.2f, arm.Width * 0.42f);
-                    marking.AddFlatQuad(new Vector3(boxC.x, 0f, boxC.y), fwd, bw, 0.25f, 0.096f);
+                    marking.AddFlatQuad(new Vector3(boxC.x, 0f, boxC.y), fwd, bw, 0.25f, 0.195f);
                     Vector2 boxB = boxC + arm.Dir * 2.4f;
-                    marking.AddFlatQuad(new Vector3(boxB.x, 0f, boxB.y), fwd, bw, 0.25f, 0.096f);
+                    marking.AddFlatQuad(new Vector3(boxB.x, 0f, boxB.y), fwd, bw, 0.25f, 0.195f);
                     // v12 號誌桿（路口右側、燈面朝來車；位置近似非實測）
                     if (budget.Signals < 40)
                     {
@@ -611,7 +614,86 @@ namespace KaohsiungSim.MapStreaming
                 walls.AddExtrudedPolygon(clean, height, roofs, 0f); // 貼地
                 built.BuildingBounds.Add(BuildingGenerator.FootprintBounds(clean, height));
                 BuildRoofDetail(f, clean, centroid, height, r, getBucket, budget);
+                BuildArcade(f, clean, centroid, height, roads, getBucket, budget);
             }
+        }
+
+
+        /// <summary>
+        /// v15 騎樓（台灣臨路建築特徵，程序近似非逐棟查證）：找最靠近寬路（半寬>=3.5m）
+        /// 的建築面，面寬>=7m、樓高 6-40m、面距路緣 1.2-7m 時，沿面加柱列（約4.5m一柱）、
+        /// 3.45m 頂板、正面楣樑帶、暗色店面帶與騎樓地坪。深度 = min(2.4, 距路緣-0.5)，
+        /// 柱列與頂板不侵入道路淨空（距中心線 >= 半寬+0.5）。每 tile 上限 36 棟守效能。
+        /// 真實騎樓為一樓退縮、二樓以上出挑；本模型建築為實心擠出，以柱列+頂板+暗色
+        /// 店面帶近似街面讀感，誠實標註非結構還原。
+        /// </summary>
+        static void BuildArcade(TileFeature f, List<Vector2> clean, Vector2 centroid,
+            float height, List<KeyValuePair<List<Vector2>, float>> roads,
+            System.Func<string, Color, bool, float, Bucket> getBucket, TileBudget budget)
+        {
+            if (budget.Arcades >= MaxArcadesPerTile) return;
+            if (height < 6f || height > 40f) return;
+            if (Mathf.Abs(MeshBuilder.SignedArea(clean)) < 80f) return;
+            if (Hash(f.Id, 9100) % 100 >= 65) return;
+            // 最近的寬路（以重心距粗選，避免逐邊掃全部道路）
+            List<Vector2> bestRoad = null; float bestHalf = 0f, bestDist = float.MaxValue;
+            for (int i = 0; i < roads.Count; i++)
+            {
+                if (roads[i].Value < 3.5f) continue;
+                float d = BuildingGenerator.DistanceToPolyline(centroid, roads[i].Key);
+                if (d < bestDist) { bestDist = d; bestRoad = roads[i].Key; bestHalf = roads[i].Value; }
+            }
+            if (bestRoad == null || bestDist > bestHalf + 30f) return;
+            // 找距該路最近的建築邊（臨路面）
+            Vector2 bp0 = Vector2.zero, bp1 = Vector2.zero;
+            float bestGap = float.MaxValue;
+            for (int i = 0; i < clean.Count; i++)
+            {
+                Vector2 p0 = clean[i], p1 = clean[(i + 1) % clean.Count];
+                if ((p1 - p0).magnitude < 7f) continue;
+                Vector2 mid = (p0 + p1) * 0.5f;
+                float gap = BuildingGenerator.DistanceToPolyline(mid, bestRoad) - bestHalf;
+                if (gap < bestGap) { bestGap = gap; bp0 = p0; bp1 = p1; }
+            }
+            if (bestGap < 1.2f || bestGap > 7f) return;
+            Vector2 edge = bp1 - bp0;
+            float len = edge.magnitude;
+            Vector2 dir = edge / len;
+            Vector2 mid2 = (bp0 + bp1) * 0.5f;
+            Vector2 outward = new Vector2(dir.y, -dir.x);
+            if (Vector2.Dot(outward, mid2 - centroid) < 0f) outward = -outward;
+            // 外法線須朝向道路，否則此面非臨路面
+            if (BuildingGenerator.DistanceToPolyline(mid2 + outward * 2f, bestRoad)
+                > BuildingGenerator.DistanceToPolyline(mid2, bestRoad)) return;
+            float depth = Mathf.Min(2.4f, bestGap - 0.5f);
+            if (depth < 1.2f) return;
+            float yaw = Mathf.Atan2(dir.x, dir.y) * Mathf.Rad2Deg;
+            MeshBuilder slab = getBucket("arcade_slab", new Color(0.42f, 0.40f, 0.37f), true, 0.15f).Builder;
+            Vector2 slabC = mid2 + outward * (depth * 0.5f);
+            slab.AddBox(new Vector3(slabC.x, 3.45f, slabC.y), new Vector3(depth, 0.35f, len), yaw);
+            // 正面楣樑帶（招牌底帶近似， muted 色非真實店名）
+            Vector2 fasciaC = mid2 + outward * (depth - 0.09f);
+            getBucket("arcade_fascia", new Color(0.30f, 0.34f, 0.38f), false, 0.3f).Builder
+                .AddBox(new Vector3(fasciaC.x, 3.05f, fasciaC.y), new Vector3(0.18f, 0.75f, len), yaw);
+            // 柱列
+            MeshBuilder col = getBucket("arcade_column", new Color(0.50f, 0.47f, 0.42f), true, 0.15f).Builder;
+            int cols = Mathf.Max(2, Mathf.RoundToInt(len / 4.5f) + 1);
+            for (int i = 0; i < cols; i++)
+            {
+                float t = cols == 1 ? 0.5f : (float)i / (cols - 1);
+                Vector2 at = Vector2.Lerp(bp0, bp1, 0.04f + 0.92f * t) + outward * (depth - 0.35f);
+                col.AddBox(new Vector3(at.x, 1.65f, at.y), new Vector3(0.45f, 3.3f, 0.45f), yaw);
+            }
+            // 暗色店面帶（玻璃/騎樓內側陰影近似）
+            Vector2 shopC = mid2 + outward * 0.07f;
+            getBucket("storefront", new Color(0.10f, 0.13f, 0.16f), false, 0.6f).Builder
+                .AddBox(new Vector3(shopC.x, 1.5f, shopC.y), new Vector3(0.14f, 3.0f, len * 0.96f), yaw);
+            // 騎樓地坪
+            Vector2 floorC = mid2 + outward * (depth * 0.5f);
+            getBucket("arcade_floor", new Color(0.44f, 0.42f, 0.39f), false, 0.15f).Builder
+                .AddFlatQuad(new Vector3(floorC.x, 0f, floorC.y),
+                    new Vector3(dir.x, 0f, dir.y), depth, len, 0.085f);
+            budget.Arcades++;
         }
 
         /// <summary>

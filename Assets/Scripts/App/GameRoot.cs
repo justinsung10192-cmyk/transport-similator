@@ -157,8 +157,8 @@ namespace KaohsiungSim.App
             var camGo = new GameObject("Main Camera");
             camGo.tag = "MainCamera";
             Camera cam = camGo.AddComponent<Camera>();
-            cam.nearClipPlane = 0.08f;
-            cam.farClipPlane = 3200f;
+            cam.nearClipPlane = 0.3f; // v16 深度精度
+            cam.farClipPlane = 1600f;
             cam.backgroundColor = new Color(0.55f, 0.72f, 0.90f);
             cam.clearFlags = CameraClearFlags.SolidColor;
             camGo.AddComponent<AudioListener>();
@@ -183,7 +183,7 @@ namespace KaohsiungSim.App
             RenderSettings.fogMode = FogMode.Linear;
             RenderSettings.fogColor = new Color(0.70f, 0.80f, 0.90f);
             RenderSettings.fogStartDistance = 780f; // v13 大氣透視（遠景建築更清楚）
-            RenderSettings.fogEndDistance = 2900f;
+            RenderSettings.fogEndDistance = 1500f;
 
             // EventSystem：優先 InputSystem 模組（套件已含），失敗退回舊模組
             var eventGo = new GameObject("EventSystem");
