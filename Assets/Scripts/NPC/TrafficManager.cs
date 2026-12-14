@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using KaohsiungSim.Core;
+using KaohsiungSim.MapStreaming;
 using KaohsiungSim.Routes;
 using UnityEngine;
 
@@ -11,7 +12,8 @@ namespace KaohsiungSim.NPC
     /// 對向車在中心線另一側；車道偏移為固定近似值（path 無路寬資料，
     /// 窄路段可能貼近路緣，誠實標註）。車輛以物件池在玩家前後回收重生，
     /// 同車道跟車減速（前方 14m 內減速保持間距），不與玩家車輛碰撞、
-    /// 不停紅綠燈（號誌為靜態模型），屬街景活性近似、非交通流模擬。
+    /// v20 起依 v19 動態號誌停等（同軸向相位、停止線近似）並亮煞車燈；
+    /// 仍不與玩家碰撞、不轉入橫交道路，屬街景活性近似、非交通流模擬。
     /// 捷運模式不生成（地下/高架段無道路車流）。
     /// </summary>
     public class TrafficManager : MonoBehaviour
@@ -25,6 +27,9 @@ namespace KaohsiungSim.NPC
             public float Speed;      // 目前速度 m/s
             public float Cruise;     // 巡航速度 m/s
             public bool Scooter;
+            public Vector3 Forward;      // v20 行進方向（判號誌相位軸向）
+            public Material TailMat;     // v20 獨立尾燈材質（煞車亮起）
+            public bool Braking;
         }
 
         const int CarCount = 8;
@@ -39,6 +44,12 @@ namespace KaohsiungSim.NPC
         float playerS;
         float playerSTimer;
         bool logged;
+        // v20 號誌停等：附近號誌投影到 path 的停止線快取（2 秒刷新）
+        struct StopLine { public float S; public int Phase; }
+        readonly List<StopLine> stopLines = new List<StopLine>();
+        float stopLineTimer;
+        bool stopLineLogged;
+        bool signalStopLogged;
 
         static readonly Color[] CarColors =
         {
@@ -82,6 +93,7 @@ namespace KaohsiungSim.NPC
                     Go = BuildCar(i),
                 };
                 a.Speed = a.Cruise;
+                a.TailMat = lastTailMat;
                 agents.Add(a);
             }
             float[] scooterOffsets = { 28f, 62f, 115f, 175f, -45f, -95f };
@@ -97,6 +109,7 @@ namespace KaohsiungSim.NPC
                     Go = BuildScooter(i),
                 };
                 a.Speed = a.Cruise;
+                a.TailMat = lastTailMat;
                 agents.Add(a);
             }
             foreach (Agent a in agents) Place(a, true);
@@ -115,10 +128,35 @@ namespace KaohsiungSim.NPC
                 playerS = direction.ClosestPathDistance(
                     new Vector2(player.position.x, player.position.z));
             }
+            stopLineTimer -= dt;
+            if (stopLineTimer <= 0f) { stopLineTimer = 2f; RefreshStopLines(); }
             foreach (Agent a in agents)
             {
                 // 同向同車道跟車：前方 14m 內有車則減速至對方速度
                 float target = a.Cruise;
+                // v20 依號誌停等：前方 28m 內同軸向相位非綠燈 → 減速停於停止線前
+                // （黃燈距線 <8m 視為已無法安全停下、續行；近似駕駛行為）
+                int axisPhase = Mathf.Abs(a.Forward.x) >= Mathf.Abs(a.Forward.z) ? 0 : 1;
+                int lamp = SignalCycle.StateAt(axisPhase, Time.time);
+                bool signalBrake = false;
+                if (lamp != 2)
+                {
+                    foreach (StopLine line in stopLines)
+                    {
+                        if (line.Phase != axisPhase) continue;
+                        float gap = (line.S - a.S) * a.Sign - 7f;
+                        if (gap < -1f || gap > 28f) continue;
+                        if (lamp == 1 && gap < 8f) continue;
+                        float t = gap < 1.2f ? 0f
+                            : a.Cruise * Mathf.Clamp01(gap / 18f);
+                        if (t < target) { target = t; signalBrake = true; }
+                    }
+                }
+                if (signalBrake && a.Speed < 0.6f && !signalStopLogged)
+                {
+                    signalStopLogged = true;
+                    Debug.Log("[Traffic] 號誌停等中（紅/黃燈前停車）phase=" + axisPhase);
+                }
                 foreach (Agent b in agents)
                 {
                     if (b == a || b.Sign != a.Sign) continue;
@@ -126,6 +164,15 @@ namespace KaohsiungSim.NPC
                     float gap = (b.S - a.S) * a.Sign;
                     if (gap > 0f && gap < 14f)
                         target = Mathf.Min(target, b.Speed * Mathf.Clamp01((gap - 5f) / 9f));
+                }
+                bool braking = target < a.Speed - 0.4f || (signalBrake && a.Speed < 0.6f);
+                if (braking != a.Braking && a.TailMat != null)
+                {
+                    a.Braking = braking;
+                    Color c = braking ? new Color(1f, 0.10f, 0.08f)
+                                      : new Color(0.55f, 0.10f, 0.10f);
+                    if (a.TailMat.HasProperty("_BaseColor")) a.TailMat.SetColor("_BaseColor", c);
+                    if (a.TailMat.HasProperty("_Color")) a.TailMat.SetColor("_Color", c);
                 }
                 a.Speed = Mathf.MoveTowards(a.Speed, target, dt * 3.5f);
                 a.S += a.Sign * a.Speed * dt;
@@ -144,6 +191,28 @@ namespace KaohsiungSim.NPC
                 foreach (Agent a in agents)
                     if (Mathf.Abs(a.S - playerS) < 150f) near++;
                 Debug.Log("[Traffic] 首幀更新 near150m=" + near + "/" + agents.Count);
+            }
+        }
+
+        void RefreshStopLines()
+        {
+            stopLines.Clear();
+            Vector2 pp = new Vector2(player.position.x, player.position.z);
+            foreach (SignalCycle.SignalSpot spot in SignalCycle.Spots)
+            {
+                if (Vector2.Distance(spot.Pos, pp) > 350f) continue;
+                float s = direction.ClosestPathDistance(spot.Pos);
+                Vector3 pos, fwd;
+                direction.PointAtDistance(s, out pos, out fwd);
+                // 號誌離路線 >18m 多半是平行街道的燈，不納入（避免誤停）
+                if (Vector2.Distance(spot.Pos, new Vector2(pos.x, pos.z)) > 18f) continue;
+                stopLines.Add(new StopLine { S = s, Phase = spot.Phase });
+            }
+            if (!stopLineLogged && stopLines.Count > 0)
+            {
+                stopLineLogged = true;
+                Debug.Log("[Traffic] 號誌停止線快取 lines=" + stopLines.Count
+                          + " registered=" + SignalCycle.Spots.Count);
             }
         }
 
@@ -177,6 +246,7 @@ namespace KaohsiungSim.NPC
             pos += right * (a.Sign * a.Lane);
             pos.y = 0.14f; // 主要道路路面高（v16 分層）
             Vector3 travel = forward * a.Sign;
+            a.Forward = travel;
             a.Go.transform.position = pos;
             Quaternion rot = Quaternion.LookRotation(travel, Vector3.up);
             a.Go.transform.rotation = snap
@@ -200,6 +270,8 @@ namespace KaohsiungSim.NPC
             return go;
         }
 
+        Material lastTailMat; // 建車時產生的尾燈材質（Initialize 隨即取走）
+
         GameObject BuildCar(int index)
         {
             var root = new GameObject("TrafficCar" + index);
@@ -217,10 +289,15 @@ namespace KaohsiungSim.NPC
                 new Vector3(0.42f, 0.20f, 0.06f), new Color(0.95f, 0.92f, 0.75f), 0.5f);
             Box(root.transform, "HeadR", new Vector3(0.62f, 0.72f, 2.24f),
                 new Vector3(0.42f, 0.20f, 0.06f), new Color(0.95f, 0.92f, 0.75f), 0.5f);
-            Box(root.transform, "TailL", new Vector3(-0.62f, 0.78f, -2.24f),
-                new Vector3(0.42f, 0.18f, 0.06f), new Color(0.75f, 0.12f, 0.12f), 0.5f);
-            Box(root.transform, "TailR", new Vector3(0.62f, 0.78f, -2.24f),
-                new Vector3(0.42f, 0.18f, 0.06f), new Color(0.75f, 0.12f, 0.12f), 0.5f);
+            var tailMat = new Material(SimMaterials.Get(
+                new Color(0.55f, 0.10f, 0.10f), false, 0.5f));
+            lastTailMat = tailMat;
+            foreach (float dx in new[] { -0.62f, 0.62f })
+            {
+                var tail = Box(root.transform, "Tail", new Vector3(dx, 0.78f, -2.24f),
+                    new Vector3(0.42f, 0.18f, 0.06f), new Color(0.55f, 0.10f, 0.10f), 0.5f);
+                tail.GetComponent<MeshRenderer>().sharedMaterial = tailMat;
+            }
             foreach (float dz in new[] { -1.45f, 1.45f })
                 foreach (float dx in new[] { -0.82f, 0.82f })
                     Box(root.transform, "Wheel", new Vector3(dx, 0.32f, dz),
@@ -241,6 +318,12 @@ namespace KaohsiungSim.NPC
                 new Vector3(0.42f, 0.18f, 0.80f), dark, 0.3f);
             Box(root.transform, "RearBody", new Vector3(0f, 0.55f, -0.45f),
                 new Vector3(0.44f, 0.42f, 0.75f), body, 0.45f);
+            var sTailMat = new Material(SimMaterials.Get(
+                new Color(0.55f, 0.10f, 0.10f), false, 0.5f));
+            lastTailMat = sTailMat;
+            var sTail = Box(root.transform, "Tail", new Vector3(0f, 0.72f, -0.84f),
+                new Vector3(0.26f, 0.14f, 0.06f), new Color(0.55f, 0.10f, 0.10f), 0.5f);
+            sTail.GetComponent<MeshRenderer>().sharedMaterial = sTailMat;
             var shield = Box(root.transform, "Shield", new Vector3(0f, 0.72f, 0.62f),
                 new Vector3(0.46f, 0.75f, 0.14f), body, 0.45f);
             shield.transform.localRotation = Quaternion.Euler(-14f, 0f, 0f);

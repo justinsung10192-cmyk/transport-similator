@@ -574,6 +574,7 @@ namespace KaohsiungSim.MapStreaming
                         // 東西向臂相位 0、南北向相位 1，同路口橫交方向交替亮燈，
                         // 週期由 SignalCycle 以共用材質顏色切換（全圖同步近似）。
                         int phase = Mathf.Abs(arm.Dir.x) >= Mathf.Abs(arm.Dir.y) ? 0 : 1;
+                        SignalCycle.RegisterSpot(sp, phase); // v20 車流停等用
                         Vector2 face = sp - arm.Dir * 0.18f;
                         getBucket("signal_red" + phase, SignalCycle.LampColor(phase, 0), false, 0.3f)
                             .Builder.AddBox(new Vector3(face.x, 5.42f, face.y),
