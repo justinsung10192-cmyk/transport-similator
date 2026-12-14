@@ -1,4 +1,5 @@
 using KaohsiungSim.Core;
+using KaohsiungSim.Routes;
 using UnityEngine;
 
 namespace KaohsiungSim.NPC
@@ -19,6 +20,8 @@ namespace KaohsiungSim.NPC
         public float Satisfaction { get; private set; }
         public int BoardStopIndex = -1;
         public int AlightStopIndex = -1;
+        /// <summary>v14 票種（建立時依個性+種子決定，下車依里程扣款）。</summary>
+        public TicketKind Ticket { get; private set; }
         public NpcPersonality Personality { get; private set; }
         /// <summary>候車耐心（秒），過站未停/久候時消耗，耗盡離開。</summary>
         public float Patience { get; private set; }
@@ -51,10 +54,29 @@ namespace KaohsiungSim.NPC
             agent.Patience = agent.Personality == NpcPersonality.Elder ? 240f
                 : agent.Personality == NpcPersonality.Student ? 150f
                 : agent.Personality == NpcPersonality.Tourist ? 300f : 200f;
+            agent.Ticket = PickTicket(agent.Personality, seed);
             agent.BuildModel(seed);
             agent.Satisfaction = 80f;
             agent.State = NpcState.Waiting;
             return agent;
+        }
+
+        /// <summary>票種分布（遊戲近似，非實際乘客統計）：
+        /// 長者多敬老扣點/半票、學生多學生票，其餘依種子分布。</summary>
+        static TicketKind PickTicket(NpcPersonality personality, int seed)
+        {
+            int r = ((seed * 37 + 11) & int.MaxValue) % 100;
+            if (personality == NpcPersonality.Elder)
+                return r < 70 ? TicketKind.SeniorPoints
+                     : r < 90 ? TicketKind.Half : TicketKind.Pass;
+            if (personality == NpcPersonality.Student)
+                return r < 75 ? TicketKind.Student
+                     : r < 90 ? TicketKind.Pass : TicketKind.Qr;
+            if (r < 55) return TicketKind.Full;
+            if (r < 65) return TicketKind.Half;
+            if (r < 80) return TicketKind.Pass;
+            if (r < 92) return TicketKind.Qr;
+            return TicketKind.Locked;
         }
 
         void BuildModel(int seed)

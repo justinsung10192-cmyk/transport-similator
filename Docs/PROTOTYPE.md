@@ -155,3 +155,25 @@ adb install -r Builds/Android/KaohsiungSim.apk
 立面 9 種、招牌 42 面+橫式招牌、光影微調。詳見 Docs/V13_NOTES.md。
 Linux 自測截圖 Builds/selftest/*-v13.png 無例外；APK v13 versionCode 13/2.2，
 libil2cpp 雙架構重編，簽名驗證通過。真機未驗證。
+
+## v14 里程計費（2026-12-14 11:46 輪實作、12:46 輪建置交付）
+- 補 v13 未做兩段票：NPC 上車固定票種（依個性分布），下車依乘車里程扣款；
+  公車逾 8 公里兩段（全票 30/學生 20/半票 16/敬老扣 16 點），
+  捷運改 20–60 元里程級距（原誤用公車票價）。詳見 Docs/V14_NOTES.md。
+- 靜態自檢 check_csharp.py PASS（37 檔）；離線票價邊界鏡像驗證 PASS；
+  83 去程站間直線總長約 13.5km、紅線約 29.1km，兩段/上限級距可達。
+- **卡點：Unity Licensing Client 初始化逾時**。11:50–12:03（Asia/Taipei）
+  三次 Linux 建置皆 exit 199「Licensing initialization failed」，
+  授權用戶端啟動後無回應；03:20 UTC entitlement 曾正常回應，研判用戶端卡住
+  而非授權失效。v14 程式已同步至 ~/unity-build，pack_apk_v14.sh 已備
+  （versionCode 14/2.3）；授權恢復後依序 Linux 建置→自測截圖
+  （含 [FareTest] log）→Android export→打包→上傳→GitHub 同步。
+- 未驗證：v14 編譯、畫面、真機啟動/觸控/幀率/廣播發聲；GitHub 本輪未同步
+  （本機無 transport-similator clone，待確認同步方式）。
+
+- **已完成（2026-12-14 12:46 輪）**：Licensing 卡點根因=/tmp 塞滿 100%
+  （Client Bus error），清理後 Linux 建置成功、自測截圖 *-v14 無例外、
+  [FareTest] PASS、Android 匯出（unset proxy）+ 手動打包 v14 APK
+  （versionCode 14/2.3、96MB、sha256 fc3748c7…、簽名 v2+v3）上傳交付；
+  GitHub 同步 v13+v14（音檔除外），clone 移至 ~/transport-similator-repo。
+- 未驗證：真機/平板啟動、觸控、幀率、廣播實際發聲。

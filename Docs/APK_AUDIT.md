@@ -42,3 +42,11 @@ libil2cpp.so 仍是舊版 → 啟動即閃退（IL2CPP metadata 版本/佈局不
 ## 未驗證
 真機/平板/雷電啟動、觸控、幀率、廣播發聲。若 v11 仍閃退，下一步需 logcat
 （adb）或 BootDiagnostics 截圖區分 native/managed 層。
+
+## 建置環境卡點（2026-12-14 12:46 輪）
+- Licensing Client 啟動即 Bus error（zombie）、Editor 報 channel 不存在，
+  根因是 /tmp（512MB tmpfs）被 APK 解包暫存塞滿 100%，非授權失效。
+  建置前先 `df -h /tmp`；APK 解包與 git clone 不要放 /tmp
+  （GitHub clone 已移到 ~/transport-similator-repo）。
+- Android 匯出需 unset http(s)_proxy，否則 SDK Manager 抓遠端清單失敗、
+  CheckAndroidSDK 階段 Build Failed。

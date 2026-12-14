@@ -11,6 +11,13 @@ namespace KaohsiungSim.NPC
     /// 車上乘客不顯示模型，反應以車門上方「乘客心聲」氣泡呈現。
     /// 與載具解耦：App 每幀傳入車輛位置/車門位置/車門狀態。
     /// </summary>
+    /// <summary>v14 下車乘客紀錄（上車站+票種），供里程計費。</summary>
+    public struct AlightedTrip
+    {
+        public int BoardStopIndex;
+        public TicketKind Ticket;
+    }
+
     public class NpcManager : MonoBehaviour
     {
         public int PassengerCount { get { return riders.Count; } }
@@ -179,10 +186,13 @@ namespace KaohsiungSim.NPC
         /// 回傳 (上車數, 下車數) 供結算與字幕。
         /// </summary>
         public void OnDoorsOpened(int stopIndex, Vector3 doorPos, Vector3 vehicleForward,
-            System.Action<int, int> done)
+            System.Action<int, int, System.Collections.Generic.List<AlightedTrip>,
+                          System.Collections.Generic.List<TicketKind>> done)
         {
             BellRequested = false;
             int alighting = 0;
+            var alightedTrips = new System.Collections.Generic.List<AlightedTrip>();
+            var boardingTickets = new System.Collections.Generic.List<TicketKind>();
             Vector3 side = new Vector3(vehicleForward.z, 0f, -vehicleForward.x);
             for (int i = riders.Count - 1; i >= 0; i--)
             {
@@ -191,6 +201,11 @@ namespace KaohsiungSim.NPC
                     && stopIndex < direction.Stops.Count - 1) continue;
                 riders.RemoveAt(i);
                 alighting++;
+                alightedTrips.Add(new AlightedTrip
+                {
+                    BoardStopIndex = rider.BoardStopIndex,
+                    Ticket = rider.Ticket,
+                });
                 rider.gameObject.SetActive(true);
                 rider.transform.position = doorPos;
                 rider.SetState(NpcState.Alighting);
@@ -216,6 +231,7 @@ namespace KaohsiungSim.NPC
                 foreach (NpcAgent npc in waiting)
                 {
                     boarding++;
+                    boardingTickets.Add(npc.Ticket);
                     npc.SetState(NpcState.Boarding);
                     Vector3 queuePos = doorPos + side * (1.2f + boarding * 0.55f);
                     npc.WalkTo(queuePos, n1 =>
@@ -231,7 +247,7 @@ namespace KaohsiungSim.NPC
                     });
                 }
             }
-            if (done != null) done(boarding, alighting);
+            if (done != null) done(boarding, alighting, alightedTrips, boardingTickets);
         }
 
         public void OnHarshBrake()

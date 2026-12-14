@@ -53,6 +53,8 @@ namespace KaohsiungSim.App
         float lastHarshTime = -100f;
         // v13 票證明細 / 時刻表 / 存檔
         int passCount, qrCount, lockedCount, seniorCount;
+        // v14 里程計費明細
+        int twoZoneCount, seniorPointsTotal;
         float[] scheduleSec;           // 各站表定到達秒數（自出發起算，遊戲估計）
         float delayAbsSum; int delaySamples, onTimeCount;
         string currentRouteId, currentDirKey;
@@ -104,6 +106,9 @@ namespace KaohsiungSim.App
             Application.targetFrameRate = 30;
             System.IO.Directory.CreateDirectory(dir);
             Debug.Log("[SelfTest] start dir=" + dir + " screen=" + Screen.width + "x" + Screen.height);
+            string fareDetail;
+            bool fareOk = FareCalculator.SelfTest(out fareDetail);
+            Debug.Log("[FareTest] " + (fareOk ? "PASS" : "FAIL") + " " + fareDetail);
             float waited = 0f;
             float heartbeat = 0f;
             while (state != State.Menu && waited < 120f)
@@ -259,6 +264,7 @@ namespace KaohsiungSim.App
             totalBoarded = 0;
             fareRevenue = 0; harshCount = 0; signalViolations = 0; hornCount = 0;
             passCount = 0; qrCount = 0; lockedCount = 0; seniorCount = 0;
+            twoZoneCount = 0; seniorPointsTotal = 0;
             delayAbsSum = 0f; delaySamples = 0; onTimeCount = 0;
             turnSignal = 0; headingAccum = 0f; paused = false;
             stopErrorSum = 0f; stopErrorCount = 0;
@@ -278,6 +284,8 @@ namespace KaohsiungSim.App
                 qrCount = PlayerPrefs.GetInt("ksim_qr", 0);
                 lockedCount = PlayerPrefs.GetInt("ksim_locked", 0);
                 seniorCount = PlayerPrefs.GetInt("ksim_senior", 0);
+                twoZoneCount = PlayerPrefs.GetInt("ksim_twozone", 0);
+                seniorPointsTotal = PlayerPrefs.GetInt("ksim_seniorpts", 0);
                 tripStartTime = Time.time
                     - PlayerPrefs.GetFloat("ksim_elapsed", 0f);
                 spawnStop = Mathf.Clamp(target - 1, 0,
@@ -399,6 +407,8 @@ namespace KaohsiungSim.App
             PlayerPrefs.SetInt("ksim_qr", qrCount);
             PlayerPrefs.SetInt("ksim_locked", lockedCount);
             PlayerPrefs.SetInt("ksim_senior", seniorCount);
+            PlayerPrefs.SetInt("ksim_twozone", twoZoneCount);
+            PlayerPrefs.SetInt("ksim_seniorpts", seniorPointsTotal);
             PlayerPrefs.SetFloat("ksim_elapsed", Time.time - tripStartTime);
             PlayerPrefs.Save();
         }
@@ -457,31 +467,55 @@ namespace KaohsiungSim.App
             if (Time.time - lastHarshTime > 6f) npc.OnSmoothArrival();
             int stopIndex = dwellStopIndex;
             npc.OnDoorsOpened(stopIndex, vehicle.DoorWorldPosition,
-                vehicle.transform.forward, (boarded, alighted) =>
+                vehicle.transform.forward, (boarded, alighted, trips, tickets) =>
                 {
                     totalBoarded += boarded;
-                    // v13 票證系統（高雄 2026-07-01 制度查證，見 Docs/V13_NOTES.md）：
-                    // 全票15/學生10/半票8、敬老博愛扣8點、通勤月票不另收費、
-                    // QR 乘車碼掃碼、未完整刷卡鎖卡→下次特許扣款（解卡15+車資15）
+                    // v14 里程計費（查證見 Docs/V14_NOTES.md）：
+                    // 上車刷卡僅鎖卡特許扣款 30；下車刷卡依乘車里程扣款
+                    // （公車逾 8 公里兩段、捷運 20–60 元級距）。
                     int fare = 0, nPass = 0, nQr = 0, nLocked = 0, nSenior = 0;
-                    for (int i = 0; i < boarded; i++)
+                    foreach (TicketKind kind in tickets)
                     {
-                        int r = (stopIndex * 37 + i * 19 + totalBoarded * 7) % 100;
-                        if (r < 45) fare += 15;                 // 全票
-                        else if (r < 60) fare += 10;            // 學生
-                        else if (r < 70) fare += 8;             // 半票
-                        else if (r < 80) nSenior++;             // 敬老/博愛扣點
-                        else if (r < 90) nPass++;               // 通勤月票
-                        else if (r < 95) { nQr++; fare += 15; } // QR 乘車碼
-                        else { nLocked++; fare += 30; }         // 鎖卡特許扣款
+                        fare += FareCalculator.BoardingFare(kind);
+                        if (kind == TicketKind.Pass) nPass++;
+                        else if (kind == TicketKind.Qr) nQr++;
+                        else if (kind == TicketKind.Locked) nLocked++;
+                        else if (kind == TicketKind.SeniorPoints) nSenior++;
                     }
+                    int alightFare = 0, nTwoZone = 0, nPoints = 0;
+                    float alightS = currentDirection.Stops[stopIndex].PathDistance;
+                    foreach (AlightedTrip trip in trips)
+                    {
+                        int from = Mathf.Clamp(trip.BoardStopIndex, 0,
+                            currentDirection.Stops.Count - 1);
+                        float dist = Mathf.Abs(alightS
+                            - currentDirection.Stops[from].PathDistance);
+                        alightFare += FareCalculator.AlightingFare(
+                            currentRoute.Mode, trip.Ticket, dist);
+                        nPoints += FareCalculator.SeniorPoints(
+                            currentRoute.Mode, trip.Ticket, dist);
+                        if (currentRoute.Mode == TransportMode.Bus
+                            && FareCalculator.BusSegments(dist) == 2
+                            && trip.Ticket != TicketKind.Pass
+                            && trip.Ticket != TicketKind.Locked)
+                            nTwoZone++;
+                    }
+                    fare += alightFare;
                     fareRevenue += fare;
                     passCount += nPass; qrCount += nQr;
                     lockedCount += nLocked; seniorCount += nSenior;
-                    string extra = boarded > 0 ? "　嗶！票收 +" + fare + " 元" : "";
+                    twoZoneCount += nTwoZone;
+                    seniorPointsTotal += nPoints;
+                    string extra = "";
+                    if (alighted > 0 && alightFare > 0)
+                        extra += "　下車刷卡票收 +" + alightFare + " 元";
+                    if (nTwoZone > 0)
+                        extra += "　兩段票 " + nTwoZone + " 人";
+                    if (nPoints > 0)
+                        extra += "　敬老扣 " + nPoints + " 點";
+                    if (boarded > 0) extra += "　上車刷卡";
                     if (nPass > 0) extra += "　月票 " + nPass + " 人";
                     if (nQr > 0) extra += "　QR掃碼 " + nQr + " 人";
-                    if (nSenior > 0) extra += "　敬老扣點 " + nSenior + " 人";
                     if (nLocked > 0) extra += "　特許扣款（鎖卡解卡）" + nLocked + " 人";
                     if (boarded >= 3 && stopIndex % 9 == 4)
                         extra += "　博愛座請禮讓長者";
@@ -616,7 +650,8 @@ namespace KaohsiungSim.App
                 + "乘客滿意度：" + Mathf.RoundToInt(npc.AverageSatisfaction) + " / 100\n"
                 + "票收總額：" + fareRevenue + " 元（月票 " + passCount
                 + "・QR " + qrCount + "・敬老扣點 " + seniorCount
-                + "・鎖卡解卡 " + lockedCount + "）\n"
+                + " 人/" + seniorPointsTotal + " 點・兩段票 " + twoZoneCount
+                + " 人・鎖卡解卡 " + lockedCount + "）\n"
                 + "準點率：" + (delaySamples > 0
                     ? Mathf.RoundToInt(100f * onTimeCount / delaySamples) : 100)
                 + "%（平均誤差 " + Mathf.RoundToInt(avgDelay) + " 秒）\n"
