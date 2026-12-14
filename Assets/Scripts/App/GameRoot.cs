@@ -81,6 +81,7 @@ namespace KaohsiungSim.App
                     "-selftest-nomap") < 0)
                 map.Initialize(selfTest ? 1 : GameBootstrap.StreamRadiusTiles);
             map.SetFocusPosition(MenuCenter);
+            gameObject.AddComponent<SignalCycle>(); // v19 動態號誌週期
             announcer = gameObject.AddComponent<AnnouncementPlayer>();
             announcer.Subtitle += text => hud.ShowSubtitle(text);
             BootDiagnostics.Step("map init, loading routes...");

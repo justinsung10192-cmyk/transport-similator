@@ -570,15 +570,18 @@ namespace KaohsiungSim.MapStreaming
                         float syaw = Mathf.Atan2(arm.Dir.x, arm.Dir.y) * Mathf.Rad2Deg;
                         pole.AddBox(new Vector3(sp.x, 5.05f, sp.y),
                             new Vector3(0.42f, 1.15f, 0.30f), syaw);
-                        // 三色燈（朝 -Dir 來車面，綠燈亮近似）
+                        // 三色燈（朝 -Dir 來車面）。v19 依臂方向分雙相位桶：
+                        // 東西向臂相位 0、南北向相位 1，同路口橫交方向交替亮燈，
+                        // 週期由 SignalCycle 以共用材質顏色切換（全圖同步近似）。
+                        int phase = Mathf.Abs(arm.Dir.x) >= Mathf.Abs(arm.Dir.y) ? 0 : 1;
                         Vector2 face = sp - arm.Dir * 0.18f;
-                        getBucket("signal_red", new Color(0.45f, 0.10f, 0.08f), false, 0.3f)
+                        getBucket("signal_red" + phase, SignalCycle.LampColor(phase, 0), false, 0.3f)
                             .Builder.AddBox(new Vector3(face.x, 5.42f, face.y),
                                 new Vector3(0.24f, 0.24f, 0.08f), syaw);
-                        getBucket("signal_yellow", new Color(0.50f, 0.38f, 0.08f), false, 0.3f)
+                        getBucket("signal_yellow" + phase, SignalCycle.LampColor(phase, 1), false, 0.3f)
                             .Builder.AddBox(new Vector3(face.x, 5.05f, face.y),
                                 new Vector3(0.24f, 0.24f, 0.08f), syaw);
-                        getBucket("signal_green", new Color(0.10f, 0.85f, 0.30f), false, 0.3f)
+                        getBucket("signal_green" + phase, SignalCycle.LampColor(phase, 2), false, 0.3f)
                             .Builder.AddBox(new Vector3(face.x, 4.68f, face.y),
                                 new Vector3(0.24f, 0.24f, 0.08f), syaw);
                         budget.Signals++;
