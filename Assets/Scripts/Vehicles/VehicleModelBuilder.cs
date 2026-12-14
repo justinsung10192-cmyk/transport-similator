@@ -135,6 +135,37 @@ namespace KaohsiungSim.Vehicles
             for (int i = 0; i < 9; i++)
                 Box(root, "RoofAcSlat" + i, new Vector3(0f, 3.05f, -3.3f + i * 0.7f),
                     new Vector3(1.6f, 0.03f, 0.18f), new Color(0.45f, 0.47f, 0.50f));
+            // v24 冷氣機組細節：兩具圓形散熱風扇（深色圓盤+十字護網近似，
+            // 台灣市區公車車頂冷氣常見雙風扇配置）與兩側通風口長條。
+            foreach (float fz in new[] { 1.35f, -2.35f })
+            {
+                var fan = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                fan.name = "RoofAcFan";
+                fan.transform.SetParent(root, false);
+                fan.transform.localPosition = new Vector3(0f, 3.06f, fz);
+                fan.transform.localScale = new Vector3(1.05f, 0.025f, 1.05f);
+                DestroyCollider(fan);
+                fan.GetComponent<MeshRenderer>().sharedMaterial =
+                    SimMaterials.Get(new Color(0.16f, 0.17f, 0.19f));
+                Box(root, "RoofAcFanBarA", new Vector3(0f, 3.085f, fz),
+                    new Vector3(1.0f, 0.012f, 0.07f), new Color(0.55f, 0.57f, 0.60f));
+                Box(root, "RoofAcFanBarB", new Vector3(0f, 3.085f, fz),
+                    new Vector3(0.07f, 0.012f, 1.0f), new Color(0.55f, 0.57f, 0.60f));
+            }
+            Box(root, "RoofAcVentL", new Vector3(-0.91f, 2.92f, -0.5f),
+                new Vector3(0.03f, 0.14f, 5.6f), new Color(0.30f, 0.31f, 0.34f));
+            Box(root, "RoofAcVentR", new Vector3(0.91f, 2.92f, -0.5f),
+                new Vector3(0.03f, 0.14f, 5.6f), new Color(0.30f, 0.31f, 0.34f));
+            // v24 車側下緣防擦條與左側油箱蓋（程序近似位置）
+            Box(root, "RubRailL", new Vector3(-1.27f, 0.78f, 0f),
+                new Vector3(0.04f, 0.10f, 10.4f), trim);
+            Box(root, "RubRailR", new Vector3(1.27f, 0.78f, 0f),
+                new Vector3(0.04f, 0.10f, 10.4f), trim);
+            Box(root, "FuelFlap", new Vector3(-1.27f, 1.05f, -2.2f),
+                new Vector3(0.03f, 0.42f, 0.55f), new Color(0.80f, 0.47f, 0.15f));
+            // v24 車尾路線牌底座（後窗上方黑框，文字與車頭牌同 routeLabel）
+            Box(root, "RearSignBox", new Vector3(0f, 2.72f, -5.53f),
+                new Vector3(1.15f, 0.34f, 0.05f), new Color(0.08f, 0.08f, 0.10f));
             // 車尾/車頭細節：後窗、尾燈、頭燈、保險桿、後照鏡、車牌
             Box(root, "RearWindow", new Vector3(0f, 2.15f, -5.52f), new Vector3(2.1f, 0.95f, 0.06f), glass);
             Box(root, "RearBumper", new Vector3(0f, 0.42f, -5.55f), new Vector3(2.5f, 0.45f, 0.12f), trim);
@@ -180,6 +211,8 @@ namespace KaohsiungSim.Vehicles
             var signGo = new GameObject("RouteSign");
             signGo.transform.SetParent(root, false);
             signGo.transform.localPosition = new Vector3(0f, 2.78f, 5.53f);
+            // 車頭牌朝前（+Z）可讀：TextMesh 預設朝 -Z，故旋轉 180°
+            signGo.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
             var sign = signGo.AddComponent<TextMesh>();
             sign.text = routeLabel;
             sign.font = SimMaterials.UiFont;
@@ -191,6 +224,29 @@ namespace KaohsiungSim.Vehicles
             var signRenderer = signGo.GetComponent<MeshRenderer>();
             if (signRenderer != null && sign.font != null)
                 signRenderer.sharedMaterial = sign.font.material;
+            // v24 文字牌不投影（避免字形陰影落到車頂形成雜訊圖案）
+            if (signRenderer != null)
+                signRenderer.shadowCastingMode =
+                    UnityEngine.Rendering.ShadowCastingMode.Off;
+            // v24 車尾路線牌文字（朝後，旋轉 180°）
+            var rearSignGo = new GameObject("RearRouteSign");
+            rearSignGo.transform.SetParent(root, false);
+            rearSignGo.transform.localPosition = new Vector3(0f, 2.72f, -5.57f);
+            // TextMesh 預設朝 -Z 可讀（v24 截圖實測：加 180° 反而鏡像）
+            var rearSign = rearSignGo.AddComponent<TextMesh>();
+            rearSign.text = routeLabel;
+            rearSign.font = SimMaterials.UiFont;
+            rearSign.fontSize = 64;
+            rearSign.characterSize = 0.045f;
+            rearSign.anchor = TextAnchor.MiddleCenter;
+            rearSign.alignment = TextAlignment.Center;
+            rearSign.color = new Color(1f, 0.85f, 0.2f);
+            var rearSignRenderer = rearSignGo.GetComponent<MeshRenderer>();
+            if (rearSignRenderer != null && rearSign.font != null)
+                rearSignRenderer.sharedMaterial = rearSign.font.material;
+            if (rearSignRenderer != null)
+                rearSignRenderer.shadowCastingMode =
+                    UnityEngine.Rendering.ShadowCastingMode.Off;
 
             // 車門（右前，滑動）
             GameObject door = Box(root, "Door", new Vector3(1.26f, 1.25f, 3.4f),
