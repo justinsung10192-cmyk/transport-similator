@@ -1,0 +1,22 @@
+{
+  "dataPacks": [
+    {
+      "id": "map",
+      "version": 1,
+      "file": "map-v1.zip",
+      "sizeBytes": 7182448,
+      "sha256": "da5790a314d86af249563365b663bc4943d44ebb8771a7a65a62b278eb400151",
+      "fileCount": 2035,
+      "url": ""
+    },
+    {
+      "id": "audio",
+      "version": 1,
+      "file": "audio-v1.zip",
+      "sizeBytes": 15167674,
+      "sha256": "00ef32ba3ddc56cbdf805d7bff1916fcc2f9cee91c35b656a0e9ad19f6559dca",
+      "fileCount": 44,
+      "url": ""
+    }
+  ]
+}

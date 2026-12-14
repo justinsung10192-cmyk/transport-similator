@@ -94,13 +94,9 @@ namespace KaohsiungSim.NPC
             DestroyCollider(body);
             body.GetComponent<MeshRenderer>().sharedMaterial = SimMaterials.Get(clothes);
 
-            var head = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            head.name = "Head";
-            head.transform.SetParent(transform, false);
-            head.transform.localPosition = new Vector3(0f, 1.72f, 0f);
-            head.transform.localScale = new Vector3(0.34f, 0.38f, 0.34f);
-            DestroyCollider(head);
-            head.GetComponent<MeshRenderer>().sharedMaterial = SimMaterials.Get(skin);
+            LowPolyPrimitives.CreateSphere("Head", transform,
+                new Vector3(0f, 1.72f, 0f),
+                new Vector3(0.34f, 0.38f, 0.34f), SimMaterials.Get(skin));
 
             if (Personality == NpcPersonality.Student)
             {
@@ -124,13 +120,10 @@ namespace KaohsiungSim.NPC
             }
             else if (Personality == NpcPersonality.Elder)
             {
-                var hair = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                hair.transform.SetParent(transform, false);
-                hair.transform.localPosition = new Vector3(0f, 1.82f, -0.03f);
-                hair.transform.localScale = new Vector3(0.36f, 0.30f, 0.36f);
-                DestroyCollider(hair);
-                hair.GetComponent<MeshRenderer>().sharedMaterial =
-                    SimMaterials.Get(new Color(0.88f, 0.88f, 0.88f));
+                LowPolyPrimitives.CreateSphere("Hair", transform,
+                    new Vector3(0f, 1.82f, -0.03f),
+                    new Vector3(0.36f, 0.30f, 0.36f),
+                    SimMaterials.Get(new Color(0.88f, 0.88f, 0.88f)));
             }
 
             // v12 人物細節：雙腿、鞋、左臂、髮型（依 seed）
@@ -168,13 +161,10 @@ namespace KaohsiungSim.NPC
             leftArm.GetComponent<MeshRenderer>().sharedMaterial = SimMaterials.Get(clothes);
             if (Personality != NpcPersonality.Elder && Personality != NpcPersonality.Tourist)
             {
-                var hair = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                hair.transform.SetParent(transform, false);
-                hair.transform.localPosition = new Vector3(0f, 1.84f, -0.04f);
-                hair.transform.localScale = new Vector3(0.36f, 0.28f, 0.36f);
-                DestroyCollider(hair);
-                hair.GetComponent<MeshRenderer>().sharedMaterial =
-                    SimMaterials.Get(new Color(0.12f, 0.10f, 0.09f));
+                LowPolyPrimitives.CreateSphere("Hair", transform,
+                    new Vector3(0f, 1.84f, -0.04f),
+                    new Vector3(0.36f, 0.28f, 0.36f),
+                    SimMaterials.Get(new Color(0.12f, 0.10f, 0.09f)));
             }
             // 招手臂（右臂，樞紐在肩膀）
             var pivot = new GameObject("ArmPivot");

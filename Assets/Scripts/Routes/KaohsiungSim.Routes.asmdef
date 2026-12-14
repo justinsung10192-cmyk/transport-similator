@@ -2,7 +2,8 @@
   "name": "KaohsiungSim.Routes",
   "rootNamespace": "KaohsiungSim.Routes",
   "references": [
-    "KaohsiungSim.Core"
+    "KaohsiungSim.Core",
+    "KaohsiungSim.Content"
   ],
   "autoReferenced": true
 }

@@ -37,6 +37,12 @@ namespace KaohsiungSim.Vehicles
         public virtual void SetLedText(string text) { }
         /// <summary>方向燈狀態 -1 左 / 0 關 / 1 右（App 設定，模型閃爍）。</summary>
         public int TurnSignal;
+        // v32 功能狀態（App 設定）：雙黃燈/車燈/雨刷/駐車煞車/倒車檔
+        public bool HazardOn;
+        public bool HeadlightsOn;
+        public bool WipersOn;
+        public bool ParkBrakeOn;
+        public bool ReverseGear;
 
         public void SetDoorsOpen(bool open)
         {

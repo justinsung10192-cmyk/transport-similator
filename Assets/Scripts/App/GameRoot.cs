@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using KaohsiungSim.Audio;
+using KaohsiungSim.Content;
 using KaohsiungSim.Core;
 using KaohsiungSim.MapStreaming;
 using KaohsiungSim.NPC;
@@ -98,6 +99,7 @@ namespace KaohsiungSim.App
                     : selfTest ? 1 : GameBootstrap.StreamRadiusTiles);
             map.SetFocusPosition(MenuCenter);
             gameObject.AddComponent<SignalCycle>(); // v19 動態號誌週期
+            gameObject.AddComponent<MeshyOldStation>(); // v39 Meshy 舊站 GLB
             announcer = gameObject.AddComponent<AnnouncementPlayer>();
             announcer.Subtitle += text => hud.ShowSubtitle(text);
             BootDiagnostics.Step("map init, loading routes...");
@@ -475,6 +477,34 @@ namespace KaohsiungSim.App
             updateGo.transform.SetParent(transform, false);
             updateGo.AddComponent<UpdateChecker>().BuildAndCheck();
 
+            // v41 增量資料包檢查（map/audio 缺失或過舊才下載，非阻塞，
+            // 下載期間用內建/舊包遊玩，新包下次啟動生效）
+            var packGo = new GameObject("DataPackRoot");
+            packGo.transform.SetParent(transform, false);
+            var packManager = packGo.AddComponent<DataPackManager>();
+            Canvas packCanvas = UiFactory.CreateCanvas("DataPackStatus", 55);
+            packCanvas.transform.SetParent(transform, false);
+            Text packLabel = UiFactory.Label(packCanvas.transform, "DataPackLabel",
+                "", new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(560f, -44f), new Vector2(1080f, 64f), 34,
+                Color.white);
+            packManager.StatusChanged += text => packLabel.text = text ?? "";
+            // v46 效能預算守門：裝置分級（Core）對應內容品質級（Content），
+            // 此前 CurrentTier 固定 Medium、與裝置能力脫節。
+            GameBootstrap.Initialize();
+            ContentRegistry.CurrentTier =
+                GameBootstrap.Tier == GameBootstrap.QualityTier.MobileSafe
+                    ? KaohsiungSim.Content.QualityTier.Low
+                    : GameBootstrap.Tier == GameBootstrap.QualityTier.MobileHigh
+                        ? KaohsiungSim.Content.QualityTier.Medium
+                        : KaohsiungSim.Content.QualityTier.High;
+            // v47 建築模板庫註冊後再評估：規劃上界（非實際同屏面數，
+            // 見 BuildingTemplateLibrary 註解）超支時 log 警告。
+            ContentRegistry.RegisterBuildingTemplates(
+                GameBootstrap.StreamRadiusTiles);
+            ContentRegistry.EvaluateBudget();
+            packManager.StartCheck(UpdateChecker.CurrentVersionCode);
+
             var hudGo = new GameObject("HudRoot");
             hudGo.transform.SetParent(transform, false);
             hud = hudGo.AddComponent<HudController>();
@@ -592,6 +622,9 @@ namespace KaohsiungSim.App
                 bus.Initialize(spawn, forward, "83");
                 vehicle = bus;
             }
+            // v60 站體距離串流：載具建立後注入目標並立即刷新
+            StopSignBuilder.AttachStreamTarget(signsRoot,
+                vehicleGo.transform);
             trafficGo = new GameObject("TrafficManager");
             trafficGo.transform.SetParent(transform, false);
             traffic = trafficGo.AddComponent<TrafficManager>();

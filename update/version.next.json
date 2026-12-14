@@ -1,0 +1,23 @@
+{
+  "versionCode": 41,
+  "versionName": "5.0",
+  "apkUrl": "<待上傳 v41 APK 後填入>",
+  "notes": "v41 增量資料包更新：地圖/音檔拆獨立資料包，之後更新只下載有變的部分（首次仍含內建資料過渡）",
+  "dataPacks": [
+    {
+      "id": "map",
+      "version": 1,
+      "sizeBytes": 7182448,
+      "sha256": "da5790a314d86af249563365b663bc4943d44ebb8771a7a65a62b278eb400151",
+      "url": ""
+    },
+    {
+      "id": "audio",
+      "version": 1,
+      "sizeBytes": 15167674,
+      "sha256": "00ef32ba3ddc56cbdf805d7bff1916fcc2f9cee91c35b656a0e9ad19f6559dca",
+      "url": ""
+    }
+  ],
+  "_pending": "夜間未發布：APK/資料包上傳與 GitHub 推送需使用者核准；audio 包含真人廣播不得上公開 GitHub"
+}

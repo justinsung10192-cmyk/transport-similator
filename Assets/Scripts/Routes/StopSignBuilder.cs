@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using KaohsiungSim.Content;
 using KaohsiungSim.Core;
 using UnityEngine;
 
@@ -14,6 +15,12 @@ namespace KaohsiungSim.Routes
     /// 候車亭位置為程序近似：站牌 local +x 朝路面、-x 為路側後方，亭體沿
     /// 路向（local z）錯開站牌避免遮擋牌面；無人行道寬度/建築淨空資料，
     /// 窄路側可能與建築重疊，誠實標註待實機檢視。
+    /// v60 距離串流：合併家具改每 StationFurnitureChunkStops 站一
+    /// chunk（每 chunk 每材質一 mesh），逐站站牌/站體與 chunk 由
+    /// StopStreamer 依 BuildingTemplateLibrary.StationStreamRadiusFor
+    /// （CurrentTier）啟用/停用；目標（玩家載具）由 GameRoot 在
+    /// 載具建立後 AttachStreamTarget 注入，未注入前全啟用（安全預設）。
+    /// 停用只影響渲染物件，站點資料/乘客/導航不經此路徑。
     /// </summary>
     public static class StopSignBuilder
     {
@@ -45,16 +52,16 @@ namespace KaohsiungSim.Routes
             Material poleMat = SimMaterials.Get(poleColor);
             Material boardMat = SimMaterials.Get(new Color(0.96f, 0.96f, 0.94f));
 
-            // v9 合併分桶（候車亭/月台座椅共用）
-            var merged = new Dictionary<string, MergedBucket>
-            {
-                { "shelter_frame", new MergedBucket { Material = SimMaterials.Get(new Color(0.28f, 0.36f, 0.34f), false, 0.4f), CastShadow = true } },
-                { "shelter_roof", new MergedBucket { Material = SimMaterials.Get(new Color(0.30f, 0.42f, 0.40f), false, 0.35f), CastShadow = true } },
-                { "shelter_glass", new MergedBucket { Material = SimMaterials.Get(new Color(0.30f, 0.44f, 0.52f), false, 0.7f) } },
-                { "shelter_bench", new MergedBucket { Material = SimMaterials.Get(new Color(0.55f, 0.40f, 0.27f)) } },
-                { "shelter_panel", new MergedBucket { Material = boardMat } },
-                { "shelter_stripe", new MergedBucket { Material = poleMat } },
-            };
+            // v9 合併分桶（候車亭/月台座椅共用）；v60 每
+            // StationFurnitureChunkStops 站 flush 一個 chunk，
+            // chunk 內任一站進串流半徑即整 chunk 啟用。
+            var merged = NewBuckets(boardMat, poleMat);
+            var meshes = new List<Mesh>();
+            var streamer = root.AddComponent<StopStreamer>();
+            streamer.Radius = BuildingTemplateLibrary
+                .StationStreamRadiusFor(ContentRegistry.CurrentTier);
+            var chunkAnchors = new List<Vector3>();
+            int chunkIndex = 0;
 
             for (int i = 0; i < direction.Stops.Count; i++)
             {
@@ -133,6 +140,7 @@ namespace KaohsiungSim.Routes
                 // （站牌 local +x 朝路面、-x 路側後方、z 沿路向，見類別註解）
                 float yaw = forward.sqrMagnitude > 0.01f
                     ? Mathf.Atan2(-forward.x, -forward.z) * Mathf.Rad2Deg : 0f;
+                streamer.Register(sign, new[] { stop.Position });
                 if (isMetro)
                 {
                     BuildMetroStation(sign.transform, stop);
@@ -142,17 +150,52 @@ namespace KaohsiungSim.Routes
                 {
                     BuildBusShelter(merged, stop, yaw);
                 }
+                chunkAnchors.Add(stop.Position);
+                bool last = i == direction.Stops.Count - 1;
+                if (chunkAnchors.Count >= BuildingTemplateLibrary
+                        .StationFurnitureChunkStops || last)
+                {
+                    FlushChunk(merged, root, meshes, streamer,
+                        chunkAnchors.ToArray(), chunkIndex++);
+                    merged = NewBuckets(boardMat, poleMat);
+                    chunkAnchors.Clear();
+                }
             }
 
-            // 輸出合併 mesh（每材質一個 GameObject）
-            var meshes = new List<Mesh>();
+            root.AddComponent<MergedMeshCleanup>().Meshes = meshes.ToArray();
+            return root;
+        }
+
+        static Dictionary<string, MergedBucket> NewBuckets(
+            Material boardMat, Material poleMat)
+        {
+            return new Dictionary<string, MergedBucket>
+            {
+                { "shelter_frame", new MergedBucket { Material = SimMaterials.Get(new Color(0.28f, 0.36f, 0.34f), false, 0.4f), CastShadow = true } },
+                { "shelter_roof", new MergedBucket { Material = SimMaterials.Get(new Color(0.30f, 0.42f, 0.40f), false, 0.35f), CastShadow = true } },
+                { "shelter_glass", new MergedBucket { Material = SimMaterials.Get(new Color(0.30f, 0.44f, 0.52f), false, 0.7f) } },
+                { "shelter_bench", new MergedBucket { Material = SimMaterials.Get(new Color(0.55f, 0.40f, 0.27f)) } },
+                { "shelter_panel", new MergedBucket { Material = boardMat } },
+                { "shelter_stripe", new MergedBucket { Material = poleMat } },
+            };
+        }
+
+        /// <summary>輸出一個家具 chunk（每材質一個 GameObject，
+        /// 掛在 chunk root 下供串流整組啟停）。</summary>
+        static void FlushChunk(Dictionary<string, MergedBucket> merged,
+            GameObject root, List<Mesh> meshes, StopStreamer streamer,
+            Vector3[] anchors, int chunkIndex)
+        {
+            var chunkRoot = new GameObject("StopFurnitureChunk_" + chunkIndex);
+            chunkRoot.transform.SetParent(root.transform, false);
             foreach (KeyValuePair<string, MergedBucket> kv in merged)
             {
-                Mesh mesh = kv.Value.Builder.Build("StopFurniture_" + kv.Key);
+                Mesh mesh = kv.Value.Builder.Build(
+                    "StopFurniture_" + chunkIndex + "_" + kv.Key);
                 if (mesh == null) continue;
                 meshes.Add(mesh);
                 var go = new GameObject(kv.Key);
-                go.transform.SetParent(root.transform, false);
+                go.transform.SetParent(chunkRoot.transform, false);
                 go.AddComponent<MeshFilter>().sharedMesh = mesh;
                 var renderer = go.AddComponent<MeshRenderer>();
                 renderer.sharedMaterial = kv.Value.Material;
@@ -161,8 +204,75 @@ namespace KaohsiungSim.Routes
                     : UnityEngine.Rendering.ShadowCastingMode.Off;
                 renderer.receiveShadows = true;
             }
-            root.AddComponent<MergedMeshCleanup>().Meshes = meshes.ToArray();
-            return root;
+            streamer.Register(chunkRoot, anchors);
+        }
+
+        /// <summary>注入串流目標（玩家載具）；注入後立即刷新一次，
+        /// 避免首幀全方向站體同時渲染。</summary>
+        public static void AttachStreamTarget(GameObject root,
+            Transform target)
+        {
+            if (root == null) return;
+            var streamer = root.GetComponent<StopStreamer>();
+            if (streamer == null) return;
+            streamer.Target = target;
+            streamer.Refresh();
+        }
+
+        /// <summary>
+        /// v60 站體距離串流：每 0.5s 依目標水平距離啟停逐站
+        /// 站牌/站體與家具 chunk。啟用半徑 Radius、停用半徑
+        /// Radius+80m 遲滯防邊界閃爍。Target 未注入時不動作
+        /// （全啟用安全預設）。僅 SetActive，不銷毀/重建幾何。
+        /// </summary>
+        public sealed class StopStreamer : MonoBehaviour
+        {
+            public Transform Target;
+            public float Radius = 900f;
+            const float HysteresisM = 80f;
+            const float IntervalSec = 0.5f;
+            readonly List<GameObject> objects = new List<GameObject>();
+            readonly List<Vector3[]> anchors = new List<Vector3[]>();
+            float nextCheck;
+
+            public void Register(GameObject go, Vector3[] stopPositions)
+            {
+                objects.Add(go);
+                anchors.Add(stopPositions);
+            }
+
+            void Update()
+            {
+                if (Target == null || Time.time < nextCheck) return;
+                nextCheck = Time.time + IntervalSec;
+                Refresh();
+            }
+
+            public void Refresh()
+            {
+                if (Target == null) return;
+                Vector3 p = Target.position;
+                float onSq = Radius * Radius;
+                float off = Radius + HysteresisM;
+                float offSq = off * off;
+                for (int i = 0; i < objects.Count; i++)
+                {
+                    GameObject go = objects[i];
+                    if (go == null) continue;
+                    float limitSq = go.activeSelf ? offSq : onSq;
+                    bool near = false;
+                    foreach (Vector3 a in anchors[i])
+                    {
+                        float dx = a.x - p.x, dz = a.z - p.z;
+                        if (dx * dx + dz * dz <= limitSq)
+                        {
+                            near = true;
+                            break;
+                        }
+                    }
+                    if (go.activeSelf != near) go.SetActive(near);
+                }
+            }
         }
 
         /// <summary>把站牌 local 座標的盒寫入合併分桶（世界座標）。</summary>

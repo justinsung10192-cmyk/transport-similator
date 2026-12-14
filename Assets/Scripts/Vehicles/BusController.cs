@@ -56,12 +56,28 @@ namespace KaohsiungSim.Vehicles
 
             // 縱向：油門加速隨速度衰減、煞車、倒車、阻力
             float accel = 0f;
-            if (!DoorsInterlocked && throttle > 0f && SpeedMps < MaxSpeedMps)
-                accel += throttle * Mathf.Lerp(1.9f, 0.5f, SpeedMps / MaxSpeedMps);
-            if (brake > 0f)
+            if (ParkBrakeOn)
             {
-                if (SpeedMps > 0.15f) accel -= brake * 3.6f;
-                else if (!DoorsInterlocked) accel -= brake * 1.2f; // 倒車
+                // v32 駐車煞車：強力制動至停妥，油門無效
+                accel -= Mathf.Sign(SpeedMps) * 4.5f;
+                if (Mathf.Abs(SpeedMps) < 0.2f) SpeedMps = 0f;
+            }
+            else if (ReverseGear)
+            {
+                // v32 倒車檔：油門倒車（上限 3m/s）、煞車只制動不前進
+                if (!DoorsInterlocked && throttle > 0f && SpeedMps > -MaxReverseMps)
+                    accel -= throttle * 1.2f;
+                if (brake > 0f && SpeedMps < -0.15f) accel += brake * 3.6f;
+            }
+            else
+            {
+                if (!DoorsInterlocked && throttle > 0f && SpeedMps < MaxSpeedMps)
+                    accel += throttle * Mathf.Lerp(1.9f, 0.5f, SpeedMps / MaxSpeedMps);
+                if (brake > 0f)
+                {
+                    if (SpeedMps > 0.15f) accel -= brake * 3.6f;
+                    else if (!DoorsInterlocked) accel -= brake * 1.2f; // 倒車
+                }
             }
             accel -= SpeedMps * 0.06f; // 滾動/空氣阻力近似
             SpeedMps = Mathf.Clamp(SpeedMps + accel * dt, -MaxReverseMps, MaxSpeedMps);
@@ -97,7 +113,8 @@ namespace KaohsiungSim.Vehicles
             transform.position = pos;
 
             if (model != null)
-                model.UpdateVisual(SpeedMps, SteerAngleDeg, DoorAmount, dt, TurnSignal);
+                model.UpdateVisual(SpeedMps, SteerAngleDeg, DoorAmount, dt, TurnSignal,
+                    HazardOn, HeadlightsOn, WipersOn);
             DetectHarshBrake(dt);
         }
     }

@@ -105,6 +105,7 @@ namespace KaohsiungSim.Vehicles
                 accel -= 1.35f;
                 if (atpCooldown <= 0f) { AtpInterventions++; atpCooldown = 4f; }
             }
+            if (ParkBrakeOn) accel -= 1.3f; // v32 駐車煞車（捷運：緊急級制動）
             accel -= SpeedMps * 0.015f;
             SpeedMps = Mathf.Clamp(SpeedMps + accel * dt, 0f, MaxSpeedMps);
             if (throttle <= 0f && brake <= 0f && SpeedMps < 0.03f) SpeedMps = 0f;

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using KaohsiungSim.Content;
 using KaohsiungSim.Core;
 using UnityEngine;
 
@@ -40,27 +41,46 @@ namespace KaohsiungSim.MapStreaming
         static TileMeshBuilder.BuiltTile Built;
         static readonly Dictionary<string, TileMeshBuilder.Bucket> BucketRefs
             = new Dictionary<string, TileMeshBuilder.Bucket>();
+        // v58 delta 量測：首次取桶時記錄該桶既有面數為 baseline。
+        // 單次特區建置期間無一般幾何交錯寫入（TileMeshBuilder
+        // 逐 feature 呼叫），結束時 current-baseline 總和即特區
+        // 新增面數，不含共享分桶內的一般幾何，避免與效能預算
+        // 已註冊的建築/地面等重複計數（舊版累計分桶總量）。
+        static readonly Dictionary<string, int> BucketBaseline
+            = new Dictionary<string, int>();
+        /// <summary>最近一次特區建置的 delta 面數（v58，供校準
+        /// BuildingTemplateLibrary 規劃常數；未建置為 -1）。</summary>
+        public static int LastDeltaTriangles = -1;
+        public static string LastDeltaWhere = "";
 
         static BucketFn Wrap(
             System.Func<string, Color, bool, float, TileMeshBuilder.Bucket> getBucket)
         {
             BucketRefs.Clear();
+            BucketBaseline.Clear();
             return (key, color, shadow, smooth) =>
             {
                 TileMeshBuilder.Bucket b = getBucket(key, color, shadow, smooth);
-                BucketRefs[key] = b;
+                if (!BucketRefs.ContainsKey(key))
+                {
+                    BucketRefs[key] = b;
+                    BucketBaseline[key] = b.Builder.TriangleCount;
+                }
                 return b;
             };
         }
 
         static void LogTriangleBudget(string where)
         {
-            int tris = 0;
+            int delta = 0;
             foreach (KeyValuePair<string, TileMeshBuilder.Bucket> kv in BucketRefs)
-                tris += kv.Value.Builder.TriangleCount;
+                delta += kv.Value.Builder.TriangleCount
+                    - BucketBaseline[kv.Key];
+            LastDeltaTriangles = delta;
+            LastDeltaWhere = where;
             Debug.Log("[StationDistrict] " + where + " buckets="
-                + BucketRefs.Count + " tris~" + tris
-                + " (budget 400-600k/tile incl. generic)");
+                + BucketRefs.Count + " deltaTris=" + delta
+                + " (district-only, excl. shared generic)");
         }
 
         // ---- 共用材質桶（v36 重做去過曝：White 0.93->0.78、
@@ -372,7 +392,12 @@ namespace KaohsiungSim.MapStreaming
                 a + Vector3.up * (height * 0.55f),
                 b + Vector3.up * (height * 0.55f) }, 0.03f, 0.03f, 5);
             float len = (b - a).magnitude;
-            int n = Mathf.Max(2, Mathf.FloorToInt(len / 0.55f));
+            // v59 直柱間距依品質級分級（單一來源見
+            // BuildingTemplateLibrary.RailingPostSpacingFor；
+            // High/Ultra 0.55m 與 v58 相同）
+            float spacing = BuildingTemplateLibrary
+                .RailingPostSpacingFor(ContentRegistry.CurrentTier);
+            int n = Mathf.Max(2, Mathf.FloorToInt(len / spacing));
             for (int i = 0; i <= n; i++)
             {
                 Vector3 p = Vector3.Lerp(a, b, (float)i / n);
@@ -643,9 +668,15 @@ namespace KaohsiungSim.MapStreaming
             HillPath(new Vector2(42f, -148f), new Vector2(42f, 108f),
                 6f, PavingWarm);
             // 草丘起伏+植栽（貼合高度場，避步道由 GreenInside 保證）
+            // v59 步距依品質級放大（GreenHillPlantStepScaleFor；
+            // High/Ultra 1.0 與 v58 相同）
+            float plantScale = BuildingTemplateLibrary
+                .GreenHillPlantStepScaleFor(
+                    ContentRegistry.CurrentTier);
             int mound = 0;
-            for (float gx = -260f; gx <= 350f; gx += 21f)
-                for (float gz = -210f; gz <= 110f; gz += 20f)
+            for (float gx = -260f; gx <= 350f; gx += 21f * plantScale)
+                for (float gz = -210f; gz <= 110f;
+                    gz += 20f * plantScale)
                 {
                     Vector2 p = new Vector2(gx + ((mound * 37) % 15) - 7f,
                         gz + ((mound * 53) % 13) - 6f);
@@ -658,8 +689,9 @@ namespace KaohsiungSim.MapStreaming
                         0.8f + (mound % 3) * 0.35f, 8);
                 }
             int treeIdx = 0;
-            for (float gx = -255f; gx <= 345f; gx += 26f)
-                for (float gz = -205f; gz <= 105f; gz += 25f)
+            for (float gx = -255f; gx <= 345f; gx += 26f * plantScale)
+                for (float gz = -205f; gz <= 105f;
+                    gz += 25f * plantScale)
                 {
                     Vector2 p = new Vector2(gx + ((treeIdx * 29) % 11) - 5f,
                         gz + ((treeIdx * 41) % 9) - 4f);
@@ -1919,6 +1951,7 @@ namespace KaohsiungSim.MapStreaming
             built.BuildingBounds.Add(new Bounds(
                 new Vector3(cx, 8.75f, cz),
                 new Vector3(w + 16f, 17.5f, depth + 10f)));
+            LogTriangleBudget("old station");
             built.Landmarks++;
         }
 
@@ -2151,6 +2184,7 @@ namespace KaohsiungSim.MapStreaming
                 ring, wallTop + 3.6f));
             built.Landmarks++;
             if (name == "第一棟") BuildCampusExtras();
+            LogTriangleBudget("honglou " + name);
         }
 
         static void HongLouWindow(Vector3 pos, float yawDeg)

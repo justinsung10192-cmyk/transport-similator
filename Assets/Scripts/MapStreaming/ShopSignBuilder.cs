@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using KaohsiungSim.Content;
 using KaohsiungSim.Core;
 using UnityEngine;
 
@@ -13,7 +14,8 @@ namespace KaohsiungSim.MapStreaming
     /// </summary>
     public static class ShopSignBuilder
     {
-        const int MaxSignsPerTile = 42; // v13 招牌密度提升（效能上限仍守）
+        // v49 招牌上限單一來源在 Content.BuildingTemplateLibrary
+        // （StreetCapsFor 依品質級分級），與預算規劃共用同一張表。
 
         static readonly Color[] SignColors =
         {
@@ -46,17 +48,24 @@ namespace KaohsiungSim.MapStreaming
                 return string.CompareOrdinal(a.Id ?? "", b.Id ?? "");
             });
 
+            int maxSigns = BuildingTemplateLibrary
+                .StreetCapsFor(ContentRegistry.CurrentTier).Signs;
             int built = 0;
             var seen = new HashSet<string>();
             foreach (TileFeature f in candidates)
             {
-                if (built >= MaxSignsPerTile) break;
+                if (built >= maxSigns) break;
                 string name = f.Tag("name").Trim();
                 if (!seen.Add(name)) continue;
                 List<List<Vector2>> rings = f.PolygonRings();
                 if (rings.Count == 0) continue;
                 Vector2 centroid = MeshBuilder.Centroid(
                     MeshBuilder.CleanPolygon(rings[0]));
+                // v36 特區內招牌由 StationDistrictBuilder 貼附立面統一處理，
+                // 通用浮立燈箱跳過（防浮空招牌穿棚）
+                float districtCap;
+                if (TileMeshBuilder.InStationDistrict(centroid, out districtCap)
+                    && districtCap <= 0f) continue;
                 Vector2 roadPoint;
                 if (!NearestRoadPoint(centroid, roads, out roadPoint)) continue;
                 Vector2 toRoad = roadPoint - centroid;

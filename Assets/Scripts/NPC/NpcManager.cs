@@ -95,6 +95,37 @@ namespace KaohsiungSim.NPC
             }
         }
 
+        /// <summary>
+        /// v56 候車窗口清理：只保留目標站前一站起的候車者。
+        /// 先前過站未停的候車者永遠留在 waitingByStop（僅靠
+        /// 耐心耗盡離開），長路線會累積整條路線的乘客模型
+        /// 在場景中渲染/更新。被清理者視同放棄搭車計入
+        /// 結算（漏站當下已由 OnMissedStop 提示抱怨）。
+        /// 目標站索引單調前進（RouteTracker），不回退。
+        /// </summary>
+        void PruneWaitingBehind(int targetStopIndex)
+        {
+            int keepFrom = targetStopIndex - 1;
+            List<int> stale = null;
+            foreach (KeyValuePair<int, List<NpcAgent>> kv in waitingByStop)
+            {
+                if (kv.Key >= keepFrom) continue;
+                if (stale == null) stale = new List<int>();
+                stale.Add(kv.Key);
+            }
+            if (stale == null) return;
+            foreach (int stopIndex in stale)
+            {
+                foreach (NpcAgent npc in waitingByStop[stopIndex])
+                {
+                    GaveUpCount++;
+                    RecordSatisfaction(npc.Satisfaction);
+                    Destroy(npc.gameObject);
+                }
+                waitingByStop.Remove(stopIndex);
+            }
+        }
+
         int WaitingCountFor(int stopIndex)
         {
             // 確定性偽隨機：同站每次相同人數；終點站不上車
@@ -117,6 +148,7 @@ namespace KaohsiungSim.NPC
         public void Tick(Vector3 vehiclePos, Vector3 doorPos, int targetStopIndex,
             float distanceToTarget, bool doorsOpen)
         {
+            PruneWaitingBehind(targetStopIndex);
             EnsureWaiting(Mathf.Max(0, targetStopIndex - 1));
             // 目標站候車者：車輛 70m 內接近時招手（公車需招手才停的情境提示）
             List<NpcAgent> waiting;

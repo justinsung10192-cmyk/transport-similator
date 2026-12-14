@@ -70,6 +70,49 @@ namespace KaohsiungSim.MapStreaming
             PendingLabels.Clear();
         }
 
+        // v58 delta 量測：包裝 getBucket，首次取桶記錄 baseline，
+        // 建置後 LogDelta 回報該地標新增面數（不含共享分桶內
+        // 一般幾何，同 StationDistrictBuilder 慣例）。車站/紅樓
+        // 由特區自行記錄，不在此包裝避免重複。招牌 TextMesh
+        // 文字面不在分桶內，未計入。
+        sealed class DeltaTracker
+        {
+            readonly Dictionary<string, TileMeshBuilder.Bucket> refs
+                = new Dictionary<string, TileMeshBuilder.Bucket>();
+            readonly Dictionary<string, int> baseline
+                = new Dictionary<string, int>();
+            public readonly System.Func<string, Color, bool, float,
+                TileMeshBuilder.Bucket> GetBucket;
+
+            public DeltaTracker(System.Func<string, Color, bool, float,
+                TileMeshBuilder.Bucket> inner)
+            {
+                GetBucket = (key, color, shadow, smooth) =>
+                {
+                    TileMeshBuilder.Bucket b =
+                        inner(key, color, shadow, smooth);
+                    if (!refs.ContainsKey(key))
+                    {
+                        refs[key] = b;
+                        baseline[key] = b.Builder.TriangleCount;
+                    }
+                    return b;
+                };
+            }
+
+            public void LogDelta(string where)
+            {
+                int delta = 0;
+                foreach (KeyValuePair<string, TileMeshBuilder.Bucket> kv
+                         in refs)
+                    delta += kv.Value.Builder.TriangleCount
+                        - baseline[kv.Key];
+                Debug.Log("[Landmark] " + where + " buckets=" + refs.Count
+                    + " deltaTris=" + delta
+                    + " (landmark-only, excl. shared generic/text)");
+            }
+        }
+
         static bool Near(Vector2 p, float x, float z, float radius)
         {
             float dx = p.x - x, dz = p.y - z;
@@ -117,21 +160,33 @@ namespace KaohsiungSim.MapStreaming
             string name = f.Tag("name") ?? "";
 
             if (name.Contains("八五大樓") && Near(c, -196f, -3152f, 140f))
-            { Build85Tower(f, ring, c, getBucket, built); return true; }
+            {
+                var d = new DeltaTracker(getBucket);
+                Build85Tower(f, ring, c, d.GetBucket, built);
+                d.LogDelta("tower85"); return true;
+            }
             if (name.Contains("大遠百") && Near(c, 226f, -2995f, 120f))
-            { BuildFarEastern(ring, c, getBucket, built); return true; }
+            {
+                var d = new DeltaTracker(getBucket);
+                BuildFarEastern(ring, c, d.GetBucket, built);
+                d.LogDelta("far-eastern"); return true;
+            }
             if (name == "高雄車站" && f.Tag("building") == "train_station"
                 && Near(c, 42f, -57f, 220f))
             { BuildKaohsiungStation(ring, c, getBucket, built); return true; }
             if (name.Contains("舊高雄車站") && Near(c, 40f, -178f, 80f))
-            { BuildOldStation(ring, c, getBucket, built); return true; }
+            { /* v39 改 Meshy GLB（App.MeshyOldStation），程序版停用 */ return true; }
             if ((name == "第一棟" || name == "第二棟" || name == "第三棟")
                 && c.x > -510f && c.x < -350f && c.y > -200f && c.y < -60f)
             { BuildHongLou(name, ring, c, getBucket, built); return true; }
             if ((name == "東樓" || name == "西樓" || name == "綜合大樓"
                  || name == "教學大樓")
                 && c.x > -1040f && c.x < -790f && c.y > -2130f && c.y < -2020f)
-            { BuildGirlsSchool(ring, c, getBucket, built); return true; }
+            {
+                var d = new DeltaTracker(getBucket);
+                BuildGirlsSchool(ring, c, d.GetBucket, built);
+                d.LogDelta("girls-school " + name); return true;
+            }
             return false;
         }
 
@@ -148,6 +203,8 @@ namespace KaohsiungSim.MapStreaming
             if (ring.Count < 3) return false;
             Vector2 c = MeshBuilder.Centroid(ring);
             if (!Near(c, -416f, -2592f, 120f)) return false;
+            var delta = new DeltaTracker(getBucket);
+            getBucket = delta.GetBucket;
 
             // 地面鋪面 + 1 層大棚：低牆帶、柱列、淺坡屋頂（frustum 近似）、
             // 屋頂光電板格（深藍板+銀框，程序近似非逐片查證）
@@ -196,6 +253,7 @@ namespace KaohsiungSim.MapStreaming
                 new Vector2(0f, -1f), 2.6f, new Color(0.85f, 0.25f, 0.18f));
             built.BuildingBounds.Add(BuildingGenerator.FootprintBounds(ring, 9f));
             built.Landmarks++;
+            delta.LogDelta("market");
             return true;
         }
 
@@ -209,6 +267,8 @@ namespace KaohsiungSim.MapStreaming
             if (name != "光榮碼頭" || f.Tag("railway") != "station") return false;
             Vector2 c = f.Point.Value;
             if (!Near(c, -917f, -2579f, 60f)) return false;
+            var delta = new DeltaTracker(getBucket);
+            getBucket = delta.GetBucket;
 
             // 輕軌走向近似：OSM 軌道於本站呈 NNE-SSW（節點 -914,-2576 →
             // -890,-2505），月台沿此軸、雙側側式月台+候車亭（程序近似）
@@ -264,6 +324,7 @@ namespace KaohsiungSim.MapStreaming
                      + new Vector3(perp.x, 0f, perp.y) * 0.14f,
                 perp, 0.85f, Color.white);
             built.Landmarks++;
+            delta.LogDelta("lrt-glory-pier");
             return true;
         }
 

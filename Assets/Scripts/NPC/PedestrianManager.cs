@@ -258,15 +258,10 @@ namespace KaohsiungSim.NPC
             Color skin = new Color(0.92f, 0.76f, 0.62f);
             Box(root.transform, "Torso", new Vector3(0f, 1.08f, 0f),
                 new Vector3(0.42f, 0.62f, 0.26f), clothes);
-            var head = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            head.name = "Head";
-            head.transform.SetParent(root.transform, false);
-            head.transform.localPosition = new Vector3(0f, 1.62f, 0f);
-            head.transform.localScale = new Vector3(0.32f, 0.36f, 0.34f);
-            var hc = head.GetComponent<Collider>();
-            if (hc != null) Object.Destroy(hc);
-            head.GetComponent<MeshRenderer>().sharedMaterial =
-                SimMaterials.Get(skin, false, 0.25f);
+            LowPolyPrimitives.CreateSphere("Head", root.transform,
+                new Vector3(0f, 1.62f, 0f),
+                new Vector3(0.32f, 0.36f, 0.34f),
+                SimMaterials.Get(skin, false, 0.25f));
             // 頭髮蓋（近似）
             Box(root.transform, "Hair", new Vector3(0f, 1.76f, -0.02f),
                 new Vector3(0.34f, 0.14f, 0.36f), new Color(0.12f, 0.10f, 0.09f));

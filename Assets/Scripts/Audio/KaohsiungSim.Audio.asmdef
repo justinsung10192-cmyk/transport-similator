@@ -2,7 +2,8 @@
   "name": "KaohsiungSim.Audio",
   "rootNamespace": "KaohsiungSim.Audio",
   "references": [
-    "KaohsiungSim.Core"
+    "KaohsiungSim.Core",
+    "UnityEngine.UnityWebRequestAudioModule"
   ],
   "autoReferenced": true
 }

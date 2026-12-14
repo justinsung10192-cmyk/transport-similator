@@ -1,0 +1,6 @@
+{
+  "name": "KaohsiungSim.Content",
+  "rootNamespace": "KaohsiungSim.Content",
+  "references": ["KaohsiungSim.Core"],
+  "autoReferenced": true
+}

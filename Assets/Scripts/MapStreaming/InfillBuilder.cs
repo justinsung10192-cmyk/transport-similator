@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using KaohsiungSim.Content;
 using KaohsiungSim.Core;
 using UnityEngine;
 
@@ -10,14 +11,15 @@ namespace KaohsiungSim.MapStreaming
     /// 公寓填充。規則：確定性雜湊（同 tile 每次載入一致）、避開道路淨空
     /// （候選矩形四角距任一道路中心線 >= 半寬+0.8m）、避開既有建築佔地、
     /// 綠地/水體/學校/公園/停車場等排除多邊形與鐵軌廊道；候選中心須落在
-    /// 本 tile 內防跨 tile 重複；每 tile 硬上限 MaxInfillPerTile 守效能。
+    /// 本 tile 內防跨 tile 重複；每 tile 硬上限（v51 tier 分級）守效能。
     /// 稀疏 tile（既有建築少，如 83 東段）保留率高、密集市中心保留率低，
     /// 避免市中心過度塞滿。立面用既有台灣立面變體+店面帶+招牌 fascia+
     /// 女兒牆/鐵皮加蓋近似。補房為估計量體，不得宣稱為真實建物。
     /// </summary>
     public static class InfillBuilder
     {
-        const int MaxInfillPerTile = 150;
+        // v51：上限單一來源 BuildingTemplateLibrary（tier 分級），
+        // Build 時依 ContentRegistry.CurrentTier 取值。
         const float Cell = 60f; // 空間格網（m）
 
         sealed class Poly
@@ -229,6 +231,8 @@ namespace KaohsiungSim.MapStreaming
                 return string.CompareOrdinal(a.Id ?? "", b.Id ?? "");
             });
 
+            int maxInfill = BuildingTemplateLibrary.InfillCapFor(
+                ContentRegistry.CurrentTier);
             float tileMinX = data.Coord.X * TileCoord.Size;
             float tileMinZ = data.Coord.Z * TileCoord.Size;
             var placed = new List<Bounds>(); // 已補房 bbox 防互相重疊
@@ -236,7 +240,7 @@ namespace KaohsiungSim.MapStreaming
 
             foreach (TileFeature road in roads)
             {
-                if (count >= MaxInfillPerTile) break;
+                if (count >= maxInfill) break;
                 float width = Mathf.Clamp(road.WidthM > 0 ? road.WidthM : 6f, 5f, 40f);
                 float half = width * 0.5f;
                 string hw = road.Tag("highway") ?? "";
@@ -251,7 +255,7 @@ namespace KaohsiungSim.MapStreaming
                 int phase = 4 + Hash(road.Id, 71000) % stepLen;
                 int step = 0;
                 float acc = 0f;
-                for (int i = 0; i < road.Points.Count - 1 && count < MaxInfillPerTile; i++)
+                for (int i = 0; i < road.Points.Count - 1 && count < maxInfill; i++)
                 {
                     Vector2 a = road.Points[i], b = road.Points[i + 1];
                     float segLen = (b - a).magnitude;
@@ -259,13 +263,13 @@ namespace KaohsiungSim.MapStreaming
                     Vector2 dir = (b - a) / segLen;
                     Vector2 perp = new Vector2(dir.y, -dir.x);
                     while (phase + step * stepLen <= acc + segLen
-                           && count < MaxInfillPerTile)
+                           && count < maxInfill)
                     {
                         float dist = phase + step * stepLen;
                         int s = step++;
                         if (dist < 9f || dist > totalLen - 9f) continue;
                         Vector2 at = a + dir * Mathf.Max(0f, dist - acc);
-                        for (int sideI = 0; sideI < 2 && count < MaxInfillPerTile; sideI++)
+                        for (int sideI = 0; sideI < 2 && count < maxInfill; sideI++)
                         {
                             int side = sideI == 0 ? 1 : -1;
                             int h = Hash(road.Id, 72000 + s * 2 + sideI);
@@ -275,7 +279,7 @@ namespace KaohsiungSim.MapStreaming
                                     segGrid, placed, getBucket, built))
                                 count++;
                             // 第二排（稀疏區加深街廓，保留率打折）
-                            if (count < MaxInfillPerTile
+                            if (count < maxInfill
                                 && existingBuildings < 120
                                 && (h >> 9) % 100 < 38)
                             {
@@ -321,6 +325,10 @@ namespace KaohsiungSim.MapStreaming
             // 前緣退縮：人行道/騎樓約 1.6m，中心 = 路緣+退縮+深度/2
             float centerOff = frontOffset + 1.6f + depth * 0.5f;
             Vector2 center = at + perp * (side * centerOff);
+            // v36 特區抑制：補房不得進入車站天棚/雄中精做區
+            float districtCap;
+            if (TileMeshBuilder.InStationDistrict(center, out districtCap))
+                return false;
             // 中心須在本 tile 內（防跨 tile 重複）
             if (center.x < tileMinX || center.x >= tileMinX + TileCoord.Size
                 || center.y < tileMinZ || center.y >= tileMinZ + TileCoord.Size)

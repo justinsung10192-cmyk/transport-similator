@@ -4,7 +4,8 @@
   "references": [
     "KaohsiungSim.Core",
     "KaohsiungSim.Routes",
-    "KaohsiungSim.MapStreaming"
+    "KaohsiungSim.MapStreaming",
+    "Unity.InputSystem"
   ],
   "autoReferenced": true
 }

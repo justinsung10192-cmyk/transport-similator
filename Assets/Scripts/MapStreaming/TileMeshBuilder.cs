@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using KaohsiungSim.Content;
 using KaohsiungSim.Core;
 using UnityEngine;
 
@@ -39,17 +40,25 @@ namespace KaohsiungSim.MapStreaming
         // v9 每 tile 硬上限（500m 分塊）：先到先得、依 feature 順序確定性填滿。
         // 最壞新增頂點粗估：樹 120*(樹幹5段+樹冠7段+樹穴) + 燈 80*(桿5段+3盒)
         // + 屋頂（女兒牆50棟/水塔36/鐵皮32/樓梯間36）約 3.5 萬頂點/tile。
-        const int MaxTreesPerTile = 120;
-        const int MaxLampsPerTile = 80;
-        const int MaxParapetsPerTile = 50;
-        const int MaxTanksPerTile = 36;
-        const int MaxShedsPerTile = 32;
-        const int MaxStairwellsPerTile = 36;
-        const int MaxArcadesPerTile = 36; // v15 騎樓
-
+        // v49 街景上限（樹/燈/停放/招牌）單一來源在
+        // Content.BuildingTemplateLibrary，依品質級分級
+        // （StreetCapsFor），與效能預算規劃共用同一張表。
+        // 建築明細上限單一來源在 Content.BuildingTemplateLibrary，
+        // v48 起依品質級分級（CapsFor）：效能預算規劃與實際生成
+        // 共用同一張表，避免兩處數字漂移。Build 時依
+        // ContentRegistry.CurrentTier（GameRoot 在地圖串流前設定）
+        // 把上限寫入 TileBudget，生成迴圈只讀 budget。
         internal sealed class TileBudget
         {
             public int Trees, Lamps, Parapets, Tanks, Sheds, Stairwells, Parked, Signals, Arcades;
+            public BuildingTemplateLibrary.DetailCaps Caps;
+            public BuildingTemplateLibrary.StreetCaps Street;
+            // v50 樹冠段數（依品質級，單一來源 BuildingTemplateLibrary）
+            public int CanopySegments;
+            // v52 人行道伸縮縫間距（依品質級，單一來源同上）
+            public float SeamSpacing;
+            // v53 軌道環框/橋墩間距（依品質級，單一來源同上）
+            public float RailFrameSpacing;
         }
 
         /// <summary>依 feature id + salt 的確定性雜湊（同資料每次載入結果一致）。</summary>
@@ -151,7 +160,22 @@ namespace KaohsiungSim.MapStreaming
                         f.Points, Mathf.Clamp(f.WidthM, 1.5f, 45f) * 0.5f));
             }
 
-            var budget = new TileBudget();
+            var budget = new TileBudget
+            {
+                Caps = BuildingTemplateLibrary.CapsFor(
+                    ContentRegistry.CurrentTier),
+                Street = BuildingTemplateLibrary.StreetCapsFor(
+                    ContentRegistry.CurrentTier),
+                CanopySegments =
+                    BuildingTemplateLibrary.TreeCanopySegmentsFor(
+                        ContentRegistry.CurrentTier),
+                SeamSpacing =
+                    BuildingTemplateLibrary.SeamSpacingFor(
+                        ContentRegistry.CurrentTier),
+                RailFrameSpacing =
+                    BuildingTemplateLibrary.RailFrameSpacingFor(
+                        ContentRegistry.CurrentTier),
+            };
             LandmarkBuilder.ClearLabels();
             foreach (TileFeature f in data.Features)
             {
@@ -177,7 +201,7 @@ namespace KaohsiungSim.MapStreaming
                         if (!LandmarkBuilder.TryBuildLanduse(f, GetBucket, built))
                             BuildLanduse(f, GetBucket);
                         break;
-                    case "railway": BuildRailway(f, GetBucket, built); break;
+                    case "railway": BuildRailway(f, GetBucket, built, budget); break;
                     case "waterway":
                         if (f.Points != null)
                             GetBucket("water", SimPalette.Water, false, 0.35f).Builder.AddRibbon(f.Points, 3f, 0.04f);
@@ -267,8 +291,10 @@ namespace KaohsiungSim.MapStreaming
                 tactile.AddRibbon(OffsetPolyline(f.Points, -tactileOff), 0.24f, y - 0.02f);
                 MeshBuilder seam = getBucket("sidewalk_seam", SimPalette.SidewalkSeam, false, 0.15f).Builder;
                 float seamOff = width * 0.5f + band * 0.5f;
-                AddSidewalkSeams(seam, f.Points, seamOff, band, y - 0.03f);
-                AddSidewalkSeams(seam, f.Points, -seamOff, band, y - 0.03f);
+                AddSidewalkSeams(seam, f.Points, seamOff, band, y - 0.03f,
+                    budget.SeamSpacing);
+                AddSidewalkSeams(seam, f.Points, -seamOff, band, y - 0.03f,
+                    budget.SeamSpacing);
             }
             getBucket(key, color, false, 0.15f).Builder.AddRibbon(f.Points, width, y);
 
@@ -322,9 +348,9 @@ namespace KaohsiungSim.MapStreaming
                             || highway == "tertiary" || wideMinor;
             bool lampRoad = treeRoad || highway == "trunk";
             if (lampRoad && (width >= 8f || wideMinor)
-                && (budget.Trees < MaxTreesPerTile || budget.Lamps < MaxLampsPerTile))
+                && (budget.Trees < budget.Street.Trees || budget.Lamps < budget.Street.Lamps))
                 BuildStreetFurniture(f, width, treeRoad, getBucket, budget);
-            if (!isPath && (isMajor || wideMinor) && width >= 9f && budget.Parked < 90)
+            if (!isPath && (isMajor || wideMinor) && width >= 9f && budget.Parked < budget.Street.Parked)
                 BuildParkedVehicles(f, width, getBucket, budget);
         }
 
@@ -360,14 +386,14 @@ namespace KaohsiungSim.MapStreaming
         }
 
         /// <summary>
-        /// v23 人行道鋪面伸縮縫：沿折線每 3m 一道橫線，offset 為縫中心
+        /// v23 人行道鋪面伸縮縫：沿折線每 spacing 公尺一道橫線
+        /// （v52 間距依品質級分級，見 SeamSpacingFor），offset 為縫中心
         /// 距路中心線距離（正負分兩側），bandWidth 為單側人行道寬。
         /// 整數步進避免浮點迴圈問題（同 AddDashes 規則）。
         /// </summary>
         static void AddSidewalkSeams(MeshBuilder builder, List<Vector2> points,
-            float offset, float bandWidth, float y)
+            float offset, float bandWidth, float y, float spacing)
         {
-            const float spacing = 3f;
             float acc = 0f;
             for (int i = 0; i < points.Count - 1; i++)
             {
@@ -420,7 +446,7 @@ namespace KaohsiungSim.MapStreaming
                 Vector2 perp = new Vector2(dir.y, -dir.x);
                 float yaw = Mathf.Atan2(dir.x, dir.y) * Mathf.Rad2Deg;
 
-                while (treeRoad && budget.Trees < MaxTreesPerTile
+                while (treeRoad && budget.Trees < budget.Street.Trees
                        && treePhase + treeStep * TreeSpacing <= acc + segLen)
                 {
                     if (++guard > 600) return;
@@ -428,7 +454,7 @@ namespace KaohsiungSim.MapStreaming
                     int step = treeStep++;
                     if (dist < 8f || dist > totalLen - 8f) continue;
                     Vector2 at = a + dir * Mathf.Max(0f, dist - acc);
-                    for (int s = 0; s < 2 && budget.Trees < MaxTreesPerTile; s++)
+                    for (int s = 0; s < 2 && budget.Trees < budget.Street.Trees; s++)
                     {
                         int side = s == 0 ? 1 : -1;
                         int h = Hash(f.Id, 1000 + step * 2 + s);
@@ -445,12 +471,13 @@ namespace KaohsiungSim.MapStreaming
                         getBucket("tree_canopy_" + variant, SimPalette.TreeCanopy(variant),
                                 true, 0.15f).Builder
                             .AddCanopy(new Vector3(p.x, trunkH + canopyR * 0.62f, p.y),
-                                canopyR, canopyR * 0.78f, 7);
+                                canopyR, canopyR * 0.78f,
+                                budget.CanopySegments);
                         budget.Trees++;
                     }
                 }
 
-                while (budget.Lamps < MaxLampsPerTile
+                while (budget.Lamps < budget.Street.Lamps
                        && lampPhase + lampStep * LampSpacing <= acc + segLen)
                 {
                     if (++guard > 600) return;
@@ -506,7 +533,7 @@ namespace KaohsiungSim.MapStreaming
                 Vector2 dir = (b - a) / segLen;
                 Vector2 perp = new Vector2(dir.y, -dir.x);
                 float yaw = Mathf.Atan2(dir.x, dir.y) * Mathf.Rad2Deg;
-                while (budget.Parked < 90 && phase + step * 26 <= acc + segLen)
+                while (budget.Parked < budget.Street.Parked && phase + step * 26 <= acc + segLen)
                 {
                     if (++guard > 400) return;
                     float dist = phase + step * 26;
@@ -519,7 +546,7 @@ namespace KaohsiungSim.MapStreaming
                     if ((h >> 5) % 100 < 55)
                     {   // 機車一排 3-5 台（斜停近似）
                         int n = 3 + (h >> 7) % 3;
-                        for (int k = 0; k < n && budget.Parked < 90; k++)
+                        for (int k = 0; k < n && budget.Parked < budget.Street.Parked; k++)
                         {
                             Vector2 p = at + dir * (k * 0.85f)
                                         + perp * (side * (half - 0.75f));
@@ -777,7 +804,7 @@ namespace KaohsiungSim.MapStreaming
             float height, List<KeyValuePair<List<Vector2>, float>> roads,
             System.Func<string, Color, bool, float, Bucket> getBucket, TileBudget budget)
         {
-            if (budget.Arcades >= MaxArcadesPerTile) return;
+            if (budget.Arcades >= budget.Caps.Arcades) return;
             if (height < 6f || height > 40f) return;
             if (Mathf.Abs(MeshBuilder.SignedArea(clean)) < 80f) return;
             if (Hash(f.Id, 9100) % 100 >= 65) return;
@@ -859,7 +886,7 @@ namespace KaohsiungSim.MapStreaming
 
             // 女兒牆：沿每條邊的矮牆（邊數過多的大型佔地略過，守頂點成本）
             if (area >= 70f && height >= 5.5f && clean.Count <= 20
-                && budget.Parapets < MaxParapetsPerTile && h % 100 < 75)
+                && budget.Parapets < budget.Caps.Parapets && h % 100 < 75)
             {
                 for (int i = 0; i < clean.Count; i++)
                 {
@@ -892,7 +919,7 @@ namespace KaohsiungSim.MapStreaming
             float spread = Mathf.Min(3.2f, Mathf.Sqrt(area) * 0.14f);
 
             // 水塔：偏向一側，筒身+錐蓋+基座
-            if (area >= 110f && budget.Tanks < MaxTanksPerTile && (h >> 4) % 100 < 42)
+            if (area >= 110f && budget.Tanks < budget.Caps.Tanks && (h >> 4) % 100 < 42)
             {
                 Vector2 at = interior - longDir * spread;
                 if (!InsideWithClearance(clean, at, 1.6f)) at = interior;
@@ -913,7 +940,7 @@ namespace KaohsiungSim.MapStreaming
 
             // 鐵皮加蓋：偏向另一側，尺寸受距邊淨距保守限制
             bool shedPlaced = false;
-            if (area >= 170f && budget.Sheds < MaxShedsPerTile && (h >> 8) % 100 < 38)
+            if (area >= 170f && budget.Sheds < budget.Caps.Sheds && (h >> 8) % 100 < 38)
             {
                 Vector2 at = interior + longDir * spread;
                 if (!InsideWithClearance(clean, at, 2.4f)) at = interior;
@@ -940,7 +967,7 @@ namespace KaohsiungSim.MapStreaming
             }
 
             // 樓梯間小屋：無鐵皮加蓋的中型屋頂補一座（與水塔錯軸）
-            if (!shedPlaced && area >= 90f && budget.Stairwells < MaxStairwellsPerTile
+            if (!shedPlaced && area >= 90f && budget.Stairwells < budget.Caps.Stairwells
                 && (h >> 16) % 100 < 35)
             {
                 Vector2 perp = new Vector2(longDir.y, -longDir.x);
@@ -1025,7 +1052,8 @@ namespace KaohsiungSim.MapStreaming
         }
 
         static void BuildRailway(TileFeature f,
-            System.Func<string, Color, bool, float, Bucket> getBucket, BuiltTile built)
+            System.Func<string, Color, bool, float, Bucket> getBucket,
+            BuiltTile built, TileBudget budget)
         {
             if (f.Points == null || f.Points.Count < 2) return;
             // 軌道無高程資料：列車貼地行駛；OSM tunnel/bridge/layer 標籤用來呈現
@@ -1040,7 +1068,7 @@ namespace KaohsiungSim.MapStreaming
             steel.AddRibbon(OffsetPolyline(f.Points, 0.72f), 0.14f, 0.12f);
             steel.AddRibbon(OffsetPolyline(f.Points, -0.72f), 0.14f, 0.12f);
             if (!tunnel && !viaduct) return;
-            // 沿線每約 36m 一組環框/橋墩（整數步進，避免浮點迴圈問題）
+            // 沿線每組環框/橋墩間距依品質級（v53，High 36m 全量）
             MeshBuilder frame = getBucket(tunnel ? "tunnel_frame" : "viaduct",
                 tunnel ? new Color(0.30f, 0.31f, 0.34f) : new Color(0.62f, 0.62f, 0.60f),
                 tunnel, 0.15f).Builder;
@@ -1077,7 +1105,7 @@ namespace KaohsiungSim.MapStreaming
                         frame.AddBox(new Vector3(at.x, 2.95f, at.y),
                             new Vector3(5.2f, 0.35f, 1.0f), yaw);
                     }
-                    nextAt += 36f;
+                    nextAt += budget.RailFrameSpacing;
                 }
                 acc += len;
             }

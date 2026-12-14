@@ -1,1 +1,1 @@
-{"autoReferenced":true,"name":"KaohsiungSim.UI","references":["KaohsiungSim.Core","KaohsiungSim.Vehicles","KaohsiungSim.Routes","UnityEngine.UI"],"rootNamespace":"KaohsiungSim.UI"}
+{"autoReferenced": true, "name": "KaohsiungSim.UI", "references": ["KaohsiungSim.Core", "KaohsiungSim.Vehicles", "KaohsiungSim.Routes", "UnityEngine.UI"], "rootNamespace": "KaohsiungSim.UI"}

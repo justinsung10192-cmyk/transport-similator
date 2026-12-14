@@ -20,6 +20,9 @@ namespace KaohsiungSim.Vehicles
                 new System.Collections.Generic.List<Renderer>();
             internal GameObject interior;
             internal Renderer signalL, signalR;
+            internal Renderer headGlowL, headGlowR; // v32 車燈光暈
+            internal Transform wiperL, wiperR;      // v32 車內雨刷
+            float wiperPhase;
             internal Transform ramp;
             internal float rampTimer = -1f;
             internal TextMesh ledText;
@@ -33,11 +36,25 @@ namespace KaohsiungSim.Vehicles
             }
 
             public void UpdateVisual(float speedMps, float steerDeg, float doorAmount, float dt,
-                int turnSignal = 0)
+                int turnSignal = 0, bool hazard = false,
+                bool headlights = false, bool wipers = false)
             {
                 bool blink = (Time.time % 0.9f) < 0.5f;
-                if (signalL != null) signalL.enabled = turnSignal < 0 && blink;
-                if (signalR != null) signalR.enabled = turnSignal > 0 && blink;
+                // v32 雙黃燈：左右同時閃爍（優先於方向燈）
+                if (signalL != null)
+                    signalL.enabled = blink && (hazard || turnSignal < 0);
+                if (signalR != null)
+                    signalR.enabled = blink && (hazard || turnSignal > 0);
+                if (headGlowL != null) headGlowL.enabled = headlights;
+                if (headGlowR != null) headGlowR.enabled = headlights;
+                // v32 雨刷：車內擋風玻璃下緣雙刷同步擺動（約 1.1 秒一週期）
+                if (wipers) wiperPhase += dt * 5.7f;
+                float wiperAngle = wipers
+                    ? -84f + Mathf.Abs(Mathf.Sin(wiperPhase)) * 72f : -84f;
+                if (wiperL != null)
+                    wiperL.localRotation = Quaternion.Euler(0f, 0f, wiperAngle);
+                if (wiperR != null)
+                    wiperR.localRotation = Quaternion.Euler(0f, 0f, wiperAngle);
                 wheelAngle += speedMps / 0.48f * Mathf.Rad2Deg * dt;
                 if (Wheels != null)
                     foreach (Transform w in Wheels)
@@ -176,6 +193,14 @@ namespace KaohsiungSim.Vehicles
             Box(root, "TailR", new Vector3(0.95f, 1.05f, -5.53f), new Vector3(0.42f, 0.55f, 0.06f), tail);
             Box(root, "HeadL", new Vector3(-0.95f, 1.05f, 5.53f), new Vector3(0.5f, 0.4f, 0.06f), head);
             Box(root, "HeadR", new Vector3(0.95f, 1.05f, 5.53f), new Vector3(0.5f, 0.4f, 0.06f), head);
+            // v32 車燈光暈（開啟車燈時顯示，近似光束亮面、非真實照明）
+            GameObject glowL = Box(root, "HeadGlowL", new Vector3(-0.95f, 1.05f, 5.62f),
+                new Vector3(0.62f, 0.5f, 0.04f), new Color(1f, 0.98f, 0.80f));
+            GameObject glowR = Box(root, "HeadGlowR", new Vector3(0.95f, 1.05f, 5.62f),
+                new Vector3(0.62f, 0.5f, 0.04f), new Color(1f, 0.98f, 0.80f));
+            model.headGlowL = glowL.GetComponent<MeshRenderer>();
+            model.headGlowR = glowR.GetComponent<MeshRenderer>();
+            model.headGlowL.enabled = false; model.headGlowR.enabled = false;
             Box(root, "Plate", new Vector3(0f, 0.95f, -5.54f), new Vector3(0.9f, 0.32f, 0.04f),
                 new Color(0.95f, 0.95f, 0.92f));
             Box(root, "MirrorArmL", new Vector3(-1.38f, 2.45f, 5.3f), new Vector3(0.3f, 0.06f, 0.06f), trim);
@@ -381,6 +406,18 @@ namespace KaohsiungSim.Vehicles
                 new Vector3(0.04f, 0.30f, 0.15f), new Color(0.60f, 0.70f, 0.78f));
             Box(interior.transform, "SideMirrorR", new Vector3(1.58f, 2.18f, 4.88f),
                 new Vector3(0.04f, 0.30f, 0.15f), new Color(0.60f, 0.70f, 0.78f));
+            // v32 車內雨刷（樞紐在擋風玻璃下緣，刷片向上延伸，擺動可見）
+            foreach (float wx in new[] { -0.55f, 0.55f })
+            {
+                var pivot = new GameObject(wx < 0f ? "WiperPivotL" : "WiperPivotR");
+                pivot.transform.SetParent(interior.transform, false);
+                pivot.transform.localPosition = new Vector3(wx, 1.08f, 5.42f);
+                pivot.transform.localRotation = Quaternion.Euler(0f, 0f, -84f);
+                Box(pivot.transform, "WiperBlade", new Vector3(0f, 0.27f, 0f),
+                    new Vector3(0.016f, 0.54f, 0.014f), trim);
+                if (wx < 0f) model.wiperL = pivot.transform;
+                else model.wiperR = pivot.transform;
+            }
             Box(interior.transform, "Floor", new Vector3(0f, 0.72f, 0f),
                 new Vector3(2.35f, 0.08f, 10.6f), new Color(0.30f, 0.32f, 0.34f));
             Box(interior.transform, "Ceiling", new Vector3(0f, 2.82f, -1.2f),
@@ -522,6 +559,29 @@ namespace KaohsiungSim.Vehicles
                 Box(shell.transform, "TunnelLight" + i, new Vector3(0f, 6.1f, z),
                     new Vector3(1.6f, 0.12f, 0.5f), new Color(0.95f, 0.95f, 0.85f));
             }
+            // v34 隧道壁面細節：兩側壁燈帶（與頂燈錯位）+ 電纜槽 +
+            // 維修步道邊線，破除 v33 整片暗牆、給行駛速度感知參照。
+            // 位置為程序近似，非高捷隧道斷面實測。
+            var wallLight = new Color(0.92f, 0.90f, 0.78f);
+            var cableTray = new Color(0.38f, 0.40f, 0.44f);
+            for (int i = 0; i < 50; i++)
+            {
+                float z = 282f - i * 12f;
+                Box(shell.transform, "TunnelWallLightL" + i,
+                    new Vector3(-5.35f, 3.9f, z),
+                    new Vector3(0.10f, 0.18f, 1.8f), wallLight);
+                Box(shell.transform, "TunnelWallLightR" + i,
+                    new Vector3(5.35f, 3.9f, z),
+                    new Vector3(0.10f, 0.18f, 1.8f), wallLight);
+            }
+            Box(shell.transform, "CableTrayL", new Vector3(-5.30f, 4.6f, 0f),
+                new Vector3(0.22f, 0.14f, 600f), cableTray);
+            Box(shell.transform, "CableTrayR", new Vector3(5.30f, 4.6f, 0f),
+                new Vector3(0.22f, 0.14f, 600f), cableTray);
+            Box(shell.transform, "WalkwayEdgeL", new Vector3(-3.4f, 0.02f, 0f),
+                new Vector3(0.18f, 0.10f, 600f), new Color(0.85f, 0.72f, 0.20f));
+            Box(shell.transform, "WalkwayEdgeR", new Vector3(3.4f, 0.02f, 0f),
+                new Vector3(0.18f, 0.10f, 600f), new Color(0.85f, 0.72f, 0.20f));
             shell.SetActive(false);
             return model;
         }

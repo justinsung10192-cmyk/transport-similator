@@ -1,7 +1,9 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using KaohsiungSim.Core;
 using UnityEngine;
+using UnityEngine.Networking;
 
 namespace KaohsiungSim.Audio
 {
@@ -62,6 +64,30 @@ namespace KaohsiungSim.Audio
 
         IEnumerator LoadClip(string clipKey, bool playWhenLoaded)
         {
+            // v41 增量更新：已下載音檔包優先，缺失 fallback 內建 Resources
+            string downloaded = DataPackPaths.ResolveDownloaded(
+                "Audio/" + clipKey + ".mp3");
+            if (downloaded != null)
+            {
+                using (var web = UnityWebRequestMultimedia.GetAudioClip(
+                           "file://" + downloaded, AudioType.MPEG))
+                {
+                    yield return web.SendWebRequest();
+                    loading.Remove(clipKey);
+                    AudioClip dlClip = web.result == UnityWebRequest.Result.Success
+                        ? DownloadHandlerAudioClip.GetContent(web) : null;
+                    if (dlClip != null)
+                    {
+                        dlClip.name = clipKey;
+                        clips[clipKey] = dlClip;
+                        if (playWhenLoaded) Play(dlClip);
+                        yield break;
+                    }
+                    Debug.Log("[Audio] 資料包片段載入失敗 " + clipKey
+                              + ": " + web.error + "，改用內建");
+                    loading.Add(clipKey);
+                }
+            }
             ResourceRequest req = Resources.LoadAsync<AudioClip>("Audio/" + clipKey);
             yield return req;
             loading.Remove(clipKey);

@@ -28,6 +28,16 @@ namespace KaohsiungSim.Core
         public static bool SignalLeftPressed;
         public static bool SignalRightPressed;
         public static bool HornPressed;
+        // v32 補齊功能按鈕（參考網頁版）：雙黃燈/車燈/雨刷/駐車煞車/
+        // 倒車檔/LED切換/手動播報/小地圖開關
+        public static bool HazardPressed;
+        public static bool LightPressed;
+        public static bool WiperPressed;
+        public static bool ParkBrakePressed;
+        public static bool ReversePressed;
+        public static bool LedPressed;
+        public static bool AnnouncePressed;
+        public static bool MapPressed;
 
         public static float Throttle { get { return Mathf.Clamp01(Mathf.Max(kbThrottle, TouchThrottle)); } }
         public static float Brake { get { return Mathf.Clamp01(Mathf.Max(kbBrake, TouchBrake)); } }
@@ -51,6 +61,9 @@ namespace KaohsiungSim.Core
             DoorPressed = false; CameraPressed = false; MenuPressed = false;
             PausePressed = false; SignalLeftPressed = false;
             SignalRightPressed = false; HornPressed = false;
+            HazardPressed = false; LightPressed = false; WiperPressed = false;
+            ParkBrakePressed = false; ReversePressed = false;
+            LedPressed = false; AnnouncePressed = false; MapPressed = false;
         }
     }
 }

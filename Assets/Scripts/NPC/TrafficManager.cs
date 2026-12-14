@@ -336,15 +336,10 @@ namespace KaohsiungSim.NPC
             var torso = Box(root.transform, "RiderTorso", new Vector3(0f, 1.18f, -0.28f),
                 new Vector3(0.44f, 0.62f, 0.28f), jacket, 0.25f);
             torso.transform.localRotation = Quaternion.Euler(8f, 0f, 0f);
-            var head = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            head.name = "Helmet";
-            head.transform.SetParent(root.transform, false);
-            head.transform.localPosition = new Vector3(0f, 1.66f, -0.20f);
-            head.transform.localScale = new Vector3(0.34f, 0.36f, 0.36f);
-            var headCol = head.GetComponent<Collider>();
-            if (headCol != null) Object.Destroy(headCol);
-            head.GetComponent<MeshRenderer>().sharedMaterial =
-                SimMaterials.Get(body, false, 0.5f);
+            LowPolyPrimitives.CreateSphere("Helmet", root.transform,
+                new Vector3(0f, 1.66f, -0.20f),
+                new Vector3(0.34f, 0.36f, 0.36f),
+                SimMaterials.Get(body, false, 0.5f));
             foreach (float dx in new[] { -0.30f, 0.30f })
             {
                 var arm = Box(root.transform, "Arm", new Vector3(dx, 1.22f, 0.12f),

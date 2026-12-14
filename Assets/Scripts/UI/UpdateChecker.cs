@@ -17,8 +17,8 @@ namespace KaohsiungSim.UI
     /// </summary>
     public class UpdateChecker : MonoBehaviour
     {
-        public const int CurrentVersionCode = 39;
-        public const string CurrentVersionName = "4.8";
+        public const int CurrentVersionCode = 62;
+        public const string CurrentVersionName = "7.1";
         const string VersionUrl =
             "https://raw.githubusercontent.com/justinsung10192-cmyk/transport-similator/main/update/version.json";
 
@@ -26,6 +26,8 @@ namespace KaohsiungSim.UI
         Text bodyLabel;
         Button updateButton;
         string apkUrl;
+        string apkSha256;
+        long apkSizeBytes;
         bool busy;
 
         public void BuildAndCheck()
@@ -72,6 +74,10 @@ namespace KaohsiungSim.UI
                 if (root == null) yield break;
                 int latest = (int)root.GetNumber("versionCode", 0);
                 apkUrl = root.GetString("apkUrl", null);
+                // v55 完整性：舊 manifest 無此二欄位時為 null/0，
+                // VerifyApkFile 相容放行（見 Core.UpdateIntegrity）。
+                apkSha256 = root.GetString("apkSha256", null);
+                apkSizeBytes = (long)root.GetNumber("apkSizeBytes", 0);
                 string name = root.GetString("versionName", latest.ToString());
                 string notes = root.GetString("notes", "");
                 Debug.Log("[Update] current=" + CurrentVersionCode + " latest=" + latest);
@@ -99,24 +105,74 @@ namespace KaohsiungSim.UI
             busy = true;
             updateButton.interactable = false;
             string path = Path.Combine(Application.persistentDataPath, "update.apk");
-            using (var req = UnityWebRequest.Get(apkUrl))
+            // v40 修復卡 0%：Muse 儲存連結經轉址且可能無 Content-Length，
+            // Unity downloadProgress 會長時間停在 0。改以 downloadedBytes
+            // 顯示 MB 與速度；30 秒無新資料判定停滯中止並可重試。
+            for (int attempt = 1; attempt <= 3; attempt++)
             {
-                req.downloadHandler = new DownloadHandlerFile(path);
-                req.timeout = 0;
-                var op = req.SendWebRequest();
-                while (!op.isDone)
+                try { if (File.Exists(path)) File.Delete(path); } catch { }
+                string error = null;
+                using (var req = UnityWebRequest.Get(apkUrl))
                 {
-                    bodyLabel.text = "下載更新中… " + Mathf.RoundToInt(req.downloadProgress * 100f)
-                        + "%\n請勿關閉遊戲";
-                    yield return null;
+                    req.downloadHandler = new DownloadHandlerFile(path);
+                    req.timeout = 0;
+                    req.redirectLimit = 10;
+                    var op = req.SendWebRequest();
+                    ulong lastBytes = 0;
+                    float lastChange = Time.realtimeSinceStartup;
+                    float start = lastChange;
+                    while (!op.isDone)
+                    {
+                        ulong bytes = req.downloadedBytes;
+                        float now = Time.realtimeSinceStartup;
+                        if (bytes != lastBytes)
+                        {
+                            lastBytes = bytes;
+                            lastChange = now;
+                        }
+                        else if (now - lastChange > 30f)
+                        {
+                            error = "連線停滯（30 秒無資料）";
+                            req.Abort();
+                            break;
+                        }
+                        float mb = bytes / 1048576f;
+                        float speed = now > start ? mb / (now - start) : 0f;
+                        string pct = req.downloadProgress > 0.001f
+                            ? Mathf.RoundToInt(req.downloadProgress * 100f) + "%"
+                            : "連線中";
+                        bodyLabel.text = "下載更新中… " + pct
+                            + "\n已下載 " + mb.ToString("0.0") + " MB（約 100 MB，"
+                            + speed.ToString("0.0") + " MB/s）"
+                            + (attempt > 1 ? "\n第 " + attempt + " 次嘗試" : "")
+                            + "\n請勿關閉遊戲";
+                        yield return null;
+                    }
+                    if (error == null && req.result != UnityWebRequest.Result.Success)
+                        error = req.error + "（HTTP " + req.responseCode + "）";
                 }
-                if (req.result != UnityWebRequest.Result.Success)
+                if (error == null)
                 {
-                    bodyLabel.text = "下載失敗：" + req.error + "\n請稍後再試。";
+                    // v55 驗證下載完整：>50MB、PK 開頭，且 manifest
+                    // 有帶 apkSha256/apkSizeBytes 時逐位元組比對，
+                    // 避免把錯誤頁/截斷檔送安裝器才失敗。
+                    bodyLabel.text = "下載完成，驗證檔案中…";
+                    yield return null;
+                    error = UpdateIntegrity.VerifyApkFile(
+                        path, apkSha256, apkSizeBytes);
+                    if (error == null) break;
+                }
+                Debug.Log("[Update] download attempt " + attempt + " failed: " + error);
+                if (attempt == 3)
+                {
+                    bodyLabel.text = "下載失敗：" + error
+                        + "\n請檢查網路後再按一次立即更新。";
                     busy = false;
                     updateButton.interactable = true;
                     yield break;
                 }
+                bodyLabel.text = "下載中斷（" + error + "），自動重試…";
+                yield return new WaitForSeconds(2f);
             }
             bodyLabel.text = "下載完成，開啟系統安裝…";
             yield return null;

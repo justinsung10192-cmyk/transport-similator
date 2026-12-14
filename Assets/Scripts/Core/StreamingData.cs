@@ -10,11 +10,15 @@ namespace KaohsiungSim.Core
     /// 必須用 UnityWebRequest（不能用 File.ReadAllText）；Editor/PC 是一般路徑，
     /// UnityWebRequest 需要 file:// 前綴。此處統一處理，呼叫端只給相對路徑，
     /// 例如 "Data/Routes/bus_83.json"。
+    /// v41 增量更新：已下載資料包（persistentDataPath/DataPacks）優先，
+    /// 缺失才 fallback 內建 StreamingAssets（見 DataPackPaths）。
     /// </summary>
     public static class StreamingData
     {
         public static string UrlFor(string relativePath)
         {
+            string downloaded = DataPackPaths.ResolveDownloaded(relativePath);
+            if (downloaded != null) return "file://" + downloaded;
             string basePath = Application.streamingAssetsPath;
             string full = basePath + "/" + relativePath;
             if (full.IndexOf("://", StringComparison.Ordinal) < 0)
