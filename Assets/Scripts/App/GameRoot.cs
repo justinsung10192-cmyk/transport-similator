@@ -63,7 +63,16 @@ namespace KaohsiungSim.App
         float delayAbsSum; int delaySamples, onTimeCount;
         string currentRouteId, currentDirKey;
         float ledTimer;
+        // v32 功能狀態 + 導航（網頁版：橫幅/路面綠箭頭/小地圖）
+        bool hazardOn, headlightsOn, wipersOn, parkBrakeOn, reverseGear;
+        bool mapOn = true;
+        int ledMode; // 0自動 1下一站 2歡迎詞 3關
+        GameObject[] roadArrows;
+        float roadArrowTimer;
         static readonly Vector3 MenuCenter = new Vector3(2f, 0f, -394f); // 高雄車站附近
+        // v35 地標/補房自測截圖相機（-landmarkshots 時啟用，一般玩家不受影響）
+        bool shotCamActive;
+        Vector3 shotCamPos, shotCamTarget;
 
         void Awake()
         {
@@ -79,9 +88,12 @@ namespace KaohsiungSim.App
             map = gameObject.AddComponent<MapStreamingManager>();
             bool selfTest = System.Array.IndexOf(
                 System.Environment.GetCommandLineArgs(), "-selftest") >= 0;
+            bool landmarkShots = System.Array.IndexOf(
+                System.Environment.GetCommandLineArgs(), "-landmarkshots") >= 0;
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(),
                     "-selftest-nomap") < 0)
-                map.Initialize(selfTest ? 1 : GameBootstrap.StreamRadiusTiles);
+                map.Initialize(landmarkShots ? 2
+                    : selfTest ? 1 : GameBootstrap.StreamRadiusTiles);
             map.SetFocusPosition(MenuCenter);
             gameObject.AddComponent<SignalCycle>(); // v19 動態號誌週期
             announcer = gameObject.AddComponent<AnnouncementPlayer>();
@@ -89,6 +101,7 @@ namespace KaohsiungSim.App
             BootDiagnostics.Step("map init, loading routes...");
             StartCoroutine(LoadRoutes());
             StartCoroutine(SelfTestIfRequested());
+            StartCoroutine(LandmarkShotsIfRequested());
             }
             catch (System.Exception e)
             {
@@ -211,7 +224,11 @@ namespace KaohsiungSim.App
             yield return new WaitForSeconds(2f);
             // v30 預設第一人稱：driving 截圖即駕駛艙視角，interior 同視角
             // 再確認；捷運亦維持第一人稱駕駛室（不切追蹤）。
-            Debug.Log("[SelfTest] interior driver view mode=" + cameraRig.CurrentMode);
+            // v32 interior 截圖改驗證滑動環顧：轉頭看左後照鏡（yaw -72°）
+            cameraRig.SetLookForTest(-72f, 0f);
+            yield return new WaitForSeconds(1f);
+            Debug.Log("[SelfTest] interior look yaw=" + cameraRig.LookYaw
+                      + " mode=" + cameraRig.CurrentMode);
             System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "interior.ready"), "1");
             yield return new WaitForSeconds(2f);
             // 紅線自測：切換捷運（小港地下站出發）、觸發真人廣播載入
@@ -224,6 +241,65 @@ namespace KaohsiungSim.App
             yield return new WaitForSeconds(2f);
             System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "done.txt"),
                 "state=" + state + " tiles=" + map.LoadedTileCount + "\n");
+            Application.Quit();
+        }
+
+        /// <summary>
+        /// v35 本機自測：-landmarkshots &lt;輸出目錄&gt; 沿 83 多點定點截圖
+        /// （中崙/鳳翔/一心/自強/八五大樓/高雄車站），親檢補房密度與地標
+        /// 辨識度。每點寫 &lt;name&gt;.ready 供外部擷取，結束寫 done.txt。
+        /// 一般玩家啟動不帶此參數，完全不影響遊戲。
+        /// </summary>
+        IEnumerator LandmarkShotsIfRequested()
+        {
+            string[] args = System.Environment.GetCommandLineArgs();
+            int idx = System.Array.IndexOf(args, "-landmarkshots");
+            if (idx < 0 || idx + 1 >= args.Length) yield break;
+            string dir = args[idx + 1];
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = 30;
+            System.IO.Directory.CreateDirectory(dir);
+            float waited = 0f;
+            while (state != State.Menu && waited < 120f)
+            {
+                waited += Time.deltaTime;
+                yield return null;
+            }
+            menu.Hide();
+            hud.Hide();
+            shotCamActive = true;
+            // name, 相機位置, 注視點（座標依 83 站點/OSM 地標，見 V35_NOTES）
+            var shots = new[]
+            {
+                new object[] { "zhonglun",
+                    new Vector3(5260f, 26f, -4420f), new Vector3(4980f, 6f, -4400f) },
+                new object[] { "fengxiang",
+                    new Vector3(3980f, 26f, -4940f), new Vector3(3860f, 6f, -5030f) },
+                new object[] { "yixin",
+                    new Vector3(2290f, 30f, -3760f), new Vector3(1980f, 8f, -3730f) },
+                new object[] { "ziqiang",
+                    new Vector3(-600f, 24f, -1900f), new Vector3(-700f, 8f, -1560f) },
+                new object[] { "tower85",
+                    new Vector3(-330f, 42f, -2920f), new Vector3(-196f, 150f, -3152f) },
+                new object[] { "station",
+                    new Vector3(10f, 38f, -470f), new Vector3(42f, 10f, -110f) },
+            };
+            foreach (object[] shot in shots)
+            {
+                string name = (string)shot[0];
+                shotCamPos = (Vector3)shot[1];
+                shotCamTarget = (Vector3)shot[2];
+                map.SetFocusPosition(shotCamTarget);
+                map.Refresh(true);
+                yield return new WaitForSeconds(9f); // 等分塊串流建置
+                Debug.Log("[LandmarkShots] " + name + " tiles="
+                          + map.LoadedTileCount);
+                System.IO.File.WriteAllText(
+                    System.IO.Path.Combine(dir, name + ".ready"), "1");
+                yield return new WaitForSeconds(2f); // 外部截圖
+            }
+            System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "done.txt"),
+                "landmarkshots done tiles=" + map.LoadedTileCount + "\n");
             Application.Quit();
         }
 
@@ -289,6 +365,25 @@ namespace KaohsiungSim.App
             RenderSettings.fogStartDistance = 780f; // v13 大氣透視（遠景建築更清楚）
             RenderSettings.fogEndDistance = 1500f;
 
+            // v32 路面綠色引導箭頭池（網頁版導航）：沿路線 path 前方
+            // 每 25m 一支平貼路面箭頭，Update 依車輛位置重排。
+            roadArrows = new GameObject[10];
+            for (int i = 0; i < roadArrows.Length; i++)
+            {
+                var arrow = new GameObject("RoadGuideArrow" + i);
+                arrow.transform.SetParent(transform, false);
+                var mf = arrow.AddComponent<MeshFilter>();
+                mf.sharedMesh = BuildFlatArrowMesh();
+                var mr = arrow.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = SimMaterials.Get(
+                    new Color(0.15f, 0.95f, 0.45f), true);
+                mr.shadowCastingMode =
+                    UnityEngine.Rendering.ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+                arrow.SetActive(false);
+                roadArrows[i] = arrow;
+            }
+
             // EventSystem：優先 InputSystem 模組（套件已含），失敗退回舊模組
             var eventGo = new GameObject("EventSystem");
             eventGo.AddComponent<EventSystem>();
@@ -296,6 +391,23 @@ namespace KaohsiungSim.App
                 "UnityEngine.InputSystem.UI.InputSystemUIInputModule, Unity.InputSystem");
             if (inputModule != null) eventGo.AddComponent(inputModule);
             else eventGo.AddComponent<StandaloneInputModule>();
+        }
+
+        // v32 平貼路面箭頭 mesh（朝 +Z，長 4.2m 寬 2.2m）
+        static Mesh BuildFlatArrowMesh()
+        {
+            var verts = new[]
+            {
+                new Vector3(0f, 0f, 2.1f), new Vector3(1.1f, 0f, 0.4f),
+                new Vector3(0.42f, 0f, 0.4f), new Vector3(0.42f, 0f, -2.1f),
+                new Vector3(-0.42f, 0f, -2.1f), new Vector3(-0.42f, 0f, 0.4f),
+                new Vector3(-1.1f, 0f, 0.4f),
+            };
+            var tris = new[] { 0, 1, 2, 0, 2, 6, 2, 3, 4, 2, 4, 5 };
+            var mesh = new Mesh { vertices = verts, triangles = tris };
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
         }
 
         void BuildUi()
@@ -306,6 +418,11 @@ namespace KaohsiungSim.App
             menu.Build();
             menu.RouteSelected += StartRoute;
             menu.ContinueSelected += ContinueDuty;
+
+            // v34 遊戲內自動更新檢查（啟動時查版本端點）
+            var updateGo = new GameObject("UpdateRoot");
+            updateGo.transform.SetParent(transform, false);
+            updateGo.AddComponent<UpdateChecker>().BuildAndCheck();
 
             var hudGo = new GameObject("HudRoot");
             hudGo.transform.SetParent(transform, false);
@@ -372,6 +489,8 @@ namespace KaohsiungSim.App
             twoZoneCount = 0; seniorPointsTotal = 0;
             delayAbsSum = 0f; delaySamples = 0; onTimeCount = 0;
             turnSignal = 0; headingAccum = 0f; paused = false;
+            hazardOn = headlightsOn = wipersOn = parkBrakeOn = reverseGear = false;
+            ledMode = 0;
             stopErrorSum = 0f; stopErrorCount = 0;
             tripStartTime = Time.time;
             int spawnStop = 0;
@@ -439,6 +558,11 @@ namespace KaohsiungSim.App
             // v30 使用者指示：每趟勤務預設第一人稱駕駛視角，
             // 追蹤視角由 HUD「視角」按鈕切換。
             cameraRig.SetMode(CameraRig.Mode.Driver);
+            // v32 小地圖路線資料
+            var stopPoints = new System.Collections.Generic.List<Vector2>();
+            foreach (StopInfo s in currentDirection.Stops)
+                stopPoints.Add(new Vector2(s.X, s.Z));
+            hud.SetMinimapRoute(currentDirection.Path, stopPoints);
             map.SetFocus(vehicleGo.transform);
             map.Refresh(true);
             menu.Hide();
@@ -788,7 +912,13 @@ namespace KaohsiungSim.App
 
             if (state == State.Menu || state == State.Loading)
             {
-                cameraRig.MenuOrbit(MenuCenter, Time.time);
+                if (shotCamActive && cameraRig.Camera != null)
+                {
+                    cameraRig.Camera.transform.position = shotCamPos;
+                    cameraRig.Camera.transform.LookAt(shotCamTarget);
+                    cameraRig.Camera.fieldOfView = 62f;
+                }
+                else cameraRig.MenuOrbit(MenuCenter, Time.time);
                 return;
             }
             if (vehicle == null || tracker == null) return;
@@ -818,6 +948,44 @@ namespace KaohsiungSim.App
             if (DriveInput.HornPressed)
             { DriveInput.HornPressed = false; hornCount++;
               hud.ShowSubtitle("叭——", 1.2f); }
+            // v32 功能按鈕（更多面板，參考網頁版）
+            if (DriveInput.HazardPressed)
+            { DriveInput.HazardPressed = false; hazardOn = !hazardOn;
+              hud.ShowSubtitle(hazardOn ? "雙黃燈開啟" : "雙黃燈關閉", 1.5f); }
+            if (DriveInput.LightPressed)
+            { DriveInput.LightPressed = false; headlightsOn = !headlightsOn;
+              hud.ShowSubtitle(headlightsOn ? "車燈開啟" : "車燈關閉", 1.5f); }
+            if (DriveInput.WiperPressed)
+            { DriveInput.WiperPressed = false; wipersOn = !wipersOn;
+              hud.ShowSubtitle(wipersOn ? "雨刷開啟" : "雨刷關閉", 1.5f); }
+            if (DriveInput.ParkBrakePressed)
+            { DriveInput.ParkBrakePressed = false; parkBrakeOn = !parkBrakeOn;
+              hud.ShowSubtitle(parkBrakeOn ? "駐車煞車拉起" : "駐車煞車放開", 1.5f); }
+            if (DriveInput.ReversePressed)
+            { DriveInput.ReversePressed = false;
+              if (Mathf.Abs(vehicle.SpeedMps) < 0.5f)
+              { reverseGear = !reverseGear;
+                hud.ShowSubtitle(reverseGear ? "倒車檔（油門倒車）" : "前進檔", 1.5f); }
+              else hud.ShowSubtitle("行駛中不能切換倒車檔", 1.5f); }
+            if (DriveInput.LedPressed)
+            { DriveInput.LedPressed = false; ledMode = (ledMode + 1) % 4;
+              hud.ShowSubtitle("LED：" + new[] { "自動", "下一站", "歡迎詞", "關閉" }[ledMode], 1.5f); }
+            if (DriveInput.AnnouncePressed)
+            { DriveInput.AnnouncePressed = false;
+              if (!tracker.Finished && hud.AnnounceOn)
+              {
+                  if (currentRoute.Mode == TransportMode.Metro)
+                      announcer.AnnounceMetroNext(tracker.TargetStop.StationCode,
+                          tracker.TargetStop.DisplayName);
+                  else announcer.AnnounceNextStop(tracker.TargetStop.DisplayName);
+              } }
+            if (DriveInput.MapPressed)
+            { DriveInput.MapPressed = false; mapOn = !mapOn; }
+            vehicle.HazardOn = hazardOn;
+            vehicle.HeadlightsOn = headlightsOn;
+            vehicle.WipersOn = wipersOn;
+            vehicle.ParkBrakeOn = parkBrakeOn;
+            vehicle.ReverseGear = reverseGear;
             vehicle.TurnSignal = turnSignal;
             if (turnSignal != 0)
             {
@@ -955,6 +1123,103 @@ namespace KaohsiungSim.App
                     arrowAngle = Vector3.SignedAngle(vehicle.transform.forward,
                         toTarget.normalized, Vector3.up);
             }
+            // v32 網頁版導航橫幅：直行/轉彎距離、接近放大、偏離紅、進站黃
+            string navText;
+            int navState = 0;
+            if (tracker.Finished)
+            {
+                navText = "終點站 " + currentDirection.Stops[
+                    currentDirection.Stops.Count - 1].DisplayName + "，請停妥開門";
+                navState = 3; arrowAngle = 0f;
+            }
+            else if (currentRoute.Mode == TransportMode.Metro)
+            {
+                navText = "下一站 " + tracker.TargetStop.DisplayName
+                          + "　" + Mathf.RoundToInt(Mathf.Abs(distance)) + " m";
+                navState = Mathf.Abs(distance) < 120f ? 3 : 0;
+                arrowAngle = 0f;
+            }
+            else
+            {
+                float sNav = currentDirection.ClosestPathDistance(
+                    new Vector2(vehicle.transform.position.x,
+                                vehicle.transform.position.z));
+                Vector3 pathPosNav, pathFwdNav;
+                currentDirection.PointAtDistance(sNav, out pathPosNav, out pathFwdNav);
+                float devNav = Vector2.Distance(
+                    new Vector2(vehicle.transform.position.x, vehicle.transform.position.z),
+                    new Vector2(pathPosNav.x, pathPosNav.z));
+                // 前方第一個明顯轉彎（path 朝向變化 >28°）
+                float turnDist = -1f; int turnDir = 0;
+                Vector3 prevFwd = pathFwdNav;
+                for (float s = sNav + 15f; s < Mathf.Min(sNav + 420f,
+                         currentDirection.PathLength); s += 15f)
+                {
+                    Vector3 pp, pf;
+                    currentDirection.PointAtDistance(s, out pp, out pf);
+                    float dh = Vector3.SignedAngle(prevFwd, pf, Vector3.up);
+                    if (Mathf.Abs(dh) > 28f)
+                    { turnDist = s - sNav; turnDir = dh > 0f ? 1 : -1; break; }
+                    prevFwd = pf;
+                }
+                float stopDist = Mathf.Abs(distance);
+                if (devNav > 45f)
+                {
+                    navText = "偏離路線 " + Mathf.RoundToInt(devNav)
+                              + " m，依箭頭返回";
+                    navState = 2;
+                }
+                else if (stopDist < 90f)
+                {
+                    navText = "下一站 " + tracker.TargetStop.DisplayName
+                              + "　" + Mathf.RoundToInt(stopDist) + " m 停靠";
+                    navState = 3;
+                }
+                else if (turnDist > 0f && turnDist < 160f)
+                {
+                    navText = "前方 " + Mathf.RoundToInt(turnDist) + " m "
+                              + (turnDir > 0 ? "右轉" : "左轉") + "，請打方向燈";
+                    navState = 1;
+                    arrowAngle = turnDir * 80f;
+                }
+                else if (turnDist > 0f)
+                {
+                    navText = "直行 " + Mathf.RoundToInt(turnDist) + " m 後"
+                              + (turnDir > 0 ? "右轉" : "左轉")
+                              + "　下一站 " + tracker.TargetStop.DisplayName;
+                    arrowAngle = 0f;
+                }
+                else
+                {
+                    navText = "直行　下一站 " + tracker.TargetStop.DisplayName
+                              + "　" + Mathf.RoundToInt(stopDist) + " m";
+                    arrowAngle = 0f;
+                }
+                // 路面綠箭頭：沿 path 車前 18m 起每 25m 一支
+                roadArrowTimer -= Time.deltaTime;
+                if (roadArrowTimer <= 0f)
+                {
+                    roadArrowTimer = 0.4f;
+                    for (int i = 0; i < roadArrows.Length; i++)
+                    {
+                        float s = sNav + 18f + i * 25f;
+                        if (s >= currentDirection.PathLength)
+                        { roadArrows[i].SetActive(false); continue; }
+                        Vector3 ap, af;
+                        currentDirection.PointAtDistance(s, out ap, out af);
+                        roadArrows[i].SetActive(true);
+                        roadArrows[i].transform.position =
+                            new Vector3(ap.x, 0.24f, ap.z);
+                        if (af.sqrMagnitude > 0.01f)
+                            roadArrows[i].transform.rotation =
+                                Quaternion.LookRotation(af, Vector3.up);
+                    }
+                }
+            }
+            if (currentRoute.Mode == TransportMode.Metro && roadArrows != null)
+                foreach (GameObject a in roadArrows) a.SetActive(false);
+            hud.SetMinimapTarget(tracker.Finished
+                ? currentDirection.Stops.Count - 1 : tracker.TargetIndex);
             // v13 LED 內容 + 車內 LED 同步（每 0.5 秒更新車內牌）
             string ledText;
             if (vehicle.DoorsOpen)
@@ -969,6 +1234,11 @@ namespace KaohsiungSim.App
                 ledText = "下一站 " + tracker.TargetStop.DisplayName
                           + "，距離 " + Mathf.RoundToInt(Mathf.Abs(distance))
                           + " 公尺，歡迎搭乘";
+            if (ledMode == 1 && !tracker.Finished)
+                ledText = "下一站 " + tracker.TargetStop.DisplayName;
+            else if (ledMode == 2)
+                ledText = "歡迎搭乘 " + currentRoute.Name + "，請往車廂內部移動";
+            else if (ledMode == 3) ledText = "";
             ledTimer -= Time.deltaTime;
             if (ledTimer <= 0f) { ledTimer = 0.5f; vehicle.SetLedText(
                 tracker.Finished ? "終點站"
@@ -996,6 +1266,16 @@ namespace KaohsiungSim.App
                 ShowArrow = showArrow,
                 ExtraInfo = extraInfo,
                 TurnSignal = turnSignal,
+                NavText = navText,
+                NavState = navState,
+                Hazard = hazardOn, Headlights = headlightsOn,
+                Wipers = wipersOn, ParkBrake = parkBrakeOn,
+                ReverseGear = reverseGear, MapOn = mapOn, LedMode = ledMode,
+                MapVehiclePos = new Vector2(vehicle.transform.position.x,
+                                            vehicle.transform.position.z),
+                MapHeadingDeg = Mathf.Atan2(vehicle.transform.forward.x,
+                                            vehicle.transform.forward.z)
+                                * Mathf.Rad2Deg,
             });
         }
     }

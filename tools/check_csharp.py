@@ -119,7 +119,7 @@ def main():
             errors.append(f"{p.relative_to(ROOT)} JSON 錯誤: {e}")
             continue
         asmdefs[data["name"]] = data.get("references", [])
-    known_external = {"Unity.InputSystem", "UnityEngine.UI"}
+    known_external = {"Unity.InputSystem", "UnityEngine.UI", "UnityEngine.AndroidJNIModule"}
     for name, refs in asmdefs.items():
         for r in refs:
             if r not in asmdefs and r not in known_external:
