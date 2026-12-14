@@ -89,7 +89,9 @@ namespace KaohsiungSim.App
             bool selfTest = System.Array.IndexOf(
                 System.Environment.GetCommandLineArgs(), "-selftest") >= 0;
             bool landmarkShots = System.Array.IndexOf(
-                System.Environment.GetCommandLineArgs(), "-landmarkshots") >= 0;
+                System.Environment.GetCommandLineArgs(), "-landmarkshots") >= 0
+                || System.Array.IndexOf(
+                System.Environment.GetCommandLineArgs(), "-stationshots") >= 0;
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(),
                     "-selftest-nomap") < 0)
                 map.Initialize(landmarkShots ? 2
@@ -254,6 +256,8 @@ namespace KaohsiungSim.App
         {
             string[] args = System.Environment.GetCommandLineArgs();
             int idx = System.Array.IndexOf(args, "-landmarkshots");
+            bool stationShots = idx < 0;
+            if (stationShots) idx = System.Array.IndexOf(args, "-stationshots");
             if (idx < 0 || idx + 1 >= args.Length) yield break;
             string dir = args[idx + 1];
             QualitySettings.vSyncCount = 0;
@@ -272,9 +276,9 @@ namespace KaohsiungSim.App
             var shots = new[]
             {
                 new object[] { "zhonglun",
-                    new Vector3(5260f, 26f, -4420f), new Vector3(4980f, 6f, -4400f) },
+                    new Vector3(5200f, 36f, -4490f), new Vector3(4960f, 4f, -4410f) },
                 new object[] { "fengxiang",
-                    new Vector3(3980f, 26f, -4940f), new Vector3(3860f, 6f, -5030f) },
+                    new Vector3(4020f, 30f, -4980f), new Vector3(3850f, 4f, -5020f) },
                 new object[] { "yixin",
                     new Vector3(2290f, 30f, -3760f), new Vector3(1980f, 8f, -3730f) },
                 new object[] { "ziqiang",
@@ -282,8 +286,52 @@ namespace KaohsiungSim.App
                 new object[] { "tower85",
                     new Vector3(-330f, 42f, -2920f), new Vector3(-196f, 150f, -3152f) },
                 new object[] { "station",
-                    new Vector3(10f, 38f, -470f), new Vector3(42f, 10f, -110f) },
+                    new Vector3(6f, 58f, -455f), new Vector3(42f, 8f, -90f) },
+                new object[] { "fed",
+                    new Vector3(60f, 35f, -3220f), new Vector3(226f, 60f, -2995f) },
+                new object[] { "honglou",
+                    new Vector3(-430f, 18f, -260f), new Vector3(-430f, 6f, -150f) },
+                new object[] { "girls",
+                    new Vector3(-920f, 35f, -1880f), new Vector3(-920f, 10f, -2070f) },
+                new object[] { "market",
+                    new Vector3(-416f, 45f, -2800f), new Vector3(-416f, 4f, -2592f) },
+                new object[] { "glory",
+                    new Vector3(-1015f, 20f, -2475f), new Vector3(-917f, 3f, -2579f) },
             };
+            if (stationShots)
+            {
+                // v36 高雄車站特區多角度自測（南鳥瞰/站前廣場/舊站/天棚下/
+                // 綠之丘/中山路公車站/建國電腦街/後站/東鳥瞰）
+                shots = new[]
+                {
+                    new object[] { "st_aerial_south",
+                        new Vector3(6f, 58f, -455f), new Vector3(42f, 8f, -90f) },
+                    new object[] { "st_plaza_ground",
+                        new Vector3(42f, 3.2f, -250f), new Vector3(42f, 11f, -175f) },
+                    new object[] { "st_oldstation",
+                        new Vector3(92f, 7f, -238f), new Vector3(42f, 9f, -180f) },
+                    new object[] { "st_under_canopy",
+                        new Vector3(42f, 4.5f, -32f), new Vector3(42f, 9f, -145f) },
+                    new object[] { "st_greenhill",
+                        new Vector3(-60f, 42f, -285f), new Vector3(90f, 19f, -45f) },
+                    new object[] { "st_bus_zhongshan",
+                        new Vector3(18f, 4f, -288f), new Vector3(47f, 3f, -324f) },
+                    new object[] { "st_jianguo_east",
+                        new Vector3(445f, 15f, -302f), new Vector3(190f, 7f, -262f) },
+                    new object[] { "st_north",
+                        new Vector3(42f, 34f, 265f), new Vector3(42f, 10f, 35f) },
+                    new object[] { "st_aerial_east",
+                        new Vector3(430f, 95f, -330f), new Vector3(30f, 10f, -60f) },
+                    new object[] { "khs_gate",
+                        new Vector3(-426f, 4f, -258f), new Vector3(-426f, 9f, -178f) },
+                    new object[] { "khs_honglou",
+                        new Vector3(-352f, 11f, -212f), new Vector3(-432f, 7f, -164f) },
+                    new object[] { "khs_track",
+                        new Vector3(-142f, 38f, -238f), new Vector3(-235f, 2f, -145f) },
+                    new object[] { "khs_aerial",
+                        new Vector3(-430f, 85f, -345f), new Vector3(-345f, 5f, -118f) },
+                };
+            }
             foreach (object[] shot in shots)
             {
                 string name = (string)shot[0];

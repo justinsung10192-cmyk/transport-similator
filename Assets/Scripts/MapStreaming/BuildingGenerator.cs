@@ -6,19 +6,77 @@ namespace KaohsiungSim.MapStreaming
 {
     /// <summary>
     /// 建築生成規則（硬性）：真實佔地擠出、地基貼地（baseY=0）、不得侵入道路淨空。
-    /// 高度：height_m（OSM 實測/樓層估計）優先，null 時用 suggested_height_m（估計暫代，
-    /// 依 DataPipeline/README 誠實旗標，不得宣稱實測）。淨空：佔地重心落在道路
-    /// 中心線半寬內者略過生成並計數（OSM 佔地理應不壓路，此為防呆）。
+    /// 高度（v35 修正，根因：94% 高度未知統一 9m、八五大樓 height=50 誤植
+    /// 且被 clamp 160m、地標無專屬建模）：
+    /// 1) levels 推估優先於異常 height：height/levels &lt;2.2 或 &gt;5.5 視為
+    ///    誤植，改 levels×3.2m（八五 50/85=0.59 屬此類，另有地標覆寫 347.5m）。
+    /// 2) height 合理（2.5-400m）時採用；clamp 上限放寬至 400m，
+    ///    不再截斷地標/高樓。
+    /// 3) 未知高度不再全 9m：依佔地面積+區位（距市中心）+確定性雜湊
+    ///    分佈樓層（估計值，誠實標註非實測）。
+    /// 淨空：佔地重心落在道路中心線半寬內者略過生成並計數（防呆）。
     /// </summary>
     public static class BuildingGenerator
     {
         public static bool IsGrounded(Bounds b) { return b.min.y <= 0.05f; }
 
+        static int Hash(string id, int salt)
+        {
+            int h = salt * 374761393 + 668265263;
+            if (id != null)
+                for (int i = 0; i < id.Length; i++) h = h * 31 + id[i];
+            h ^= h >> 13;
+            h *= 1274126177;
+            h ^= h >> 16;
+            return h & int.MaxValue;
+        }
+
         public static float ResolveHeight(TileFeature building)
         {
-            float h = building.HeightM.HasValue ? building.HeightM.Value
-                                                : building.SuggestedHeightM;
-            return Mathf.Clamp(h, 2.5f, 160f);
+            return ResolveHeight(building, 200f, Vector2.zero);
+        }
+
+        public static float ResolveHeight(TileFeature building,
+            float footprintArea, Vector2 centroid)
+        {
+            float? levels = building.Levels;
+            float? height = building.HeightM;
+            if (levels.HasValue && levels.Value >= 1f)
+            {
+                float perLevel = height.HasValue
+                    ? height.Value / levels.Value : 0f;
+                // height 缺失或與 levels 明顯矛盾（誤植）→ levels 推估
+                if (!height.HasValue || perLevel < 2.2f || perLevel > 5.5f)
+                    return Mathf.Clamp(levels.Value * 3.2f, 2.5f, 400f);
+            }
+            if (height.HasValue && height.Value >= 2.5f)
+                return Mathf.Clamp(height.Value, 2.5f, 400f);
+            if (levels.HasValue && levels.Value >= 1f)
+                return Mathf.Clamp(levels.Value * 3.2f, 2.5f, 400f);
+
+            // 未知：面積/區位分佈（估計）。市中心（原點高雄車站往南
+            // 三多商圈一帶）樓層較高，東段/外圍透天為主。
+            int h = Hash(building.Id, 81000);
+            float distCenter = Vector2.Distance(centroid,
+                new Vector2(0f, -1600f));
+            int downtownBonus = distCenter < 1800f ? 2
+                : distCenter < 3200f ? 1 : 0;
+            int floors;
+            float area = Mathf.Max(footprintArea, 10f);
+            if (area < 80f) floors = 2 + h % 3;                    // 2-4F 小透天
+            else if (area < 250f) floors = 3 + h % 4;              // 3-6F 透天/公寓
+            else if (area < 700f) floors = 4 + h % 5 + downtownBonus; // 4-10F
+            else if (area < 2000f)
+                floors = (h % 100 < 18 ? 9 + h % 6 : 5 + h % 5) + downtownBonus;
+            else floors = 3 + h % 5 + downtownBonus;               // 大佔地低樓層為主
+            string kind = building.Tag("building") ?? "";
+            if (kind == "school" || kind == "hospital" || kind == "church"
+                || kind == "warehouse" || kind == "industrial")
+                floors = Mathf.Min(floors, 6);
+            if (kind == "house" || kind == "detached" || kind == "terrace")
+                floors = Mathf.Min(floors, 5);
+            return Mathf.Clamp(floors * 3.15f + ((h >> 8) % 10) * 0.07f,
+                2.5f, 400f);
         }
 
         /// <summary>佔地 AABB（xz），供碰撞註冊與淨空檢測。</summary>

@@ -32,6 +32,8 @@ namespace KaohsiungSim.MapStreaming
             public int ParkedVehicles;
             public int TrafficLights;
             public int Arcades;
+            public int Infill;
+            public int Landmarks;
         }
 
         // v9 每 tile 硬上限（500m 分塊）：先到先得、依 feature 順序確定性填滿。
@@ -45,7 +47,7 @@ namespace KaohsiungSim.MapStreaming
         const int MaxStairwellsPerTile = 36;
         const int MaxArcadesPerTile = 36; // v15 騎樓
 
-        sealed class TileBudget
+        internal sealed class TileBudget
         {
             public int Trees, Lamps, Parapets, Tanks, Sheds, Stairwells, Parked, Signals, Arcades;
         }
@@ -62,7 +64,7 @@ namespace KaohsiungSim.MapStreaming
             return h & int.MaxValue;
         }
 
-        sealed class Bucket
+        public sealed class Bucket
         {
             public MeshBuilder Builder = new MeshBuilder();
             public Material Material;
@@ -104,6 +106,7 @@ namespace KaohsiungSim.MapStreaming
             }
 
             var budget = new TileBudget();
+            LandmarkBuilder.ClearLabels();
             foreach (TileFeature f in data.Features)
             {
                 switch (f.Category)
@@ -118,7 +121,10 @@ namespace KaohsiungSim.MapStreaming
                         foreach (List<Vector2> ring in f.PolygonRings())
                             GetBucket("water", SimPalette.Water, false, 0.6f).Builder.AddFlatPolygon(ring, 0.045f);
                         break;
-                    case "landuse": BuildLanduse(f, GetBucket); break;
+                    case "landuse":
+                        if (!LandmarkBuilder.TryBuildLanduse(f, GetBucket, built))
+                            BuildLanduse(f, GetBucket);
+                        break;
                     case "railway": BuildRailway(f, GetBucket, built); break;
                     case "waterway":
                         if (f.Points != null)
@@ -128,10 +134,15 @@ namespace KaohsiungSim.MapStreaming
                         if (f.Points != null)
                             GetBucket("water", SimPalette.Water, false, 0.6f).Builder.AddRibbon(f.Points, 8f, 0.02f);
                         break;
-                    case "transit_node": BuildTransitNode(f, GetBucket); break;
+                    case "transit_node":
+                        if (!LandmarkBuilder.TryBuildTransit(f, GetBucket, built))
+                            BuildTransitNode(f, GetBucket);
+                        break;
                 }
             }
 
+            // v35 程序補房（估計填充）：臨街面透天列/公寓，避淨空/既有佔地
+            built.Infill = InfillBuilder.Build(data, GetBucket, built);
             // 斑馬線進 marking 分桶，必須在下方分桶 mesh 建置前完成
             built.Crosswalks = BuildCrosswalks(data, GetBucket, budget);
             built.ParkedVehicles = budget.Parked;
@@ -157,6 +168,7 @@ namespace KaohsiungSim.MapStreaming
                 renderer.receiveShadows = true;
             }
             built.SignCount = ShopSignBuilder.Build(data, roads, root.transform);
+            LandmarkBuilder.FlushLabels(root.transform);
             built.Trees = budget.Trees;
             built.Lamps = budget.Lamps;
             built.Arcades = budget.Arcades;
@@ -199,8 +211,8 @@ namespace KaohsiungSim.MapStreaming
                 float band = walk * 0.5f;                 // 單側人行道寬
                 float tactileOff = width * 0.5f + band * 0.55f;
                 MeshBuilder tactile = getBucket("tactile", SimPalette.TactilePaving, false, 0.15f).Builder;
-                tactile.AddRibbon(OffsetPolyline(f.Points, tactileOff), 0.3f, y - 0.02f);
-                tactile.AddRibbon(OffsetPolyline(f.Points, -tactileOff), 0.3f, y - 0.02f);
+                tactile.AddRibbon(OffsetPolyline(f.Points, tactileOff), 0.24f, y - 0.02f); // v34 縮窄，避免讀成路緣黃線
+                tactile.AddRibbon(OffsetPolyline(f.Points, -tactileOff), 0.24f, y - 0.02f);
                 MeshBuilder seam = getBucket("sidewalk_seam", SimPalette.SidewalkSeam, false, 0.15f).Builder;
                 float seamOff = width * 0.5f + band * 0.5f;
                 AddSidewalkSeams(seam, f.Points, seamOff, band, y - 0.03f);
@@ -245,15 +257,20 @@ namespace KaohsiungSim.MapStreaming
                 }
             }
 
-            // v9 街道家具：只沿主要道路（primary/secondary/tertiary 種樹，
+            // v9 街道家具：主要道路（primary/secondary/tertiary 種樹，
             // trunk 另加路燈；motorway/*_link 匝道不放，避免侵入高速路肩近似錯誤）
+            // v34：寬次要道路（residential/unclassified 且寬>=9m，如 83 起點
+            // 中崙一帶）原本完全無樹/燈/停放車輛，截圖讀感為空曠空地；
+            // 納入街道家具與路緣停放（每 tile 上限不變，效能守恆）。
+            bool wideMinor = (highway == "residential" || highway == "unclassified")
+                             && width >= 9f;
             bool treeRoad = highway == "primary" || highway == "secondary"
-                            || highway == "tertiary";
+                            || highway == "tertiary" || wideMinor;
             bool lampRoad = treeRoad || highway == "trunk";
             if (lampRoad && width >= 8f
                 && (budget.Trees < MaxTreesPerTile || budget.Lamps < MaxLampsPerTile))
                 BuildStreetFurniture(f, width, treeRoad, getBucket, budget);
-            if (!isPath && isMajor && width >= 10f && budget.Parked < 90)
+            if (!isPath && (isMajor || wideMinor) && width >= 9f && budget.Parked < 90)
                 BuildParkedVehicles(f, width, getBucket, budget);
         }
 
@@ -653,7 +670,16 @@ namespace KaohsiungSim.MapStreaming
             System.Func<string, Color, bool, float, Bucket> getBucket, BuiltTile built,
             TileBudget budget)
         {
-            float height = BuildingGenerator.ResolveHeight(f);
+            // v35 地標專屬建模覆寫（名稱+座標匹配），命中略過一般擠出
+            if (LandmarkBuilder.TryBuildBuilding(f, getBucket, built)) return;
+            List<List<Vector2>> preRings = f.PolygonRings();
+            float preArea = preRings.Count > 0
+                ? Mathf.Abs(MeshBuilder.SignedArea(
+                    MeshBuilder.CleanPolygon(preRings[0]))) : 200f;
+            Vector2 preCentroid = preRings.Count > 0
+                ? MeshBuilder.Centroid(MeshBuilder.CleanPolygon(preRings[0]))
+                : Vector2.zero;
+            float height = BuildingGenerator.ResolveHeight(f, preArea, preCentroid);
             Color wall = SimPalette.BuildingWall(f.Id);
             int variant = SimPalette.FacadeVariant(f.Id, height);
             string wallKey = "facade" + variant + "_" + ColorUtility.ToHtmlStringRGB(wall);

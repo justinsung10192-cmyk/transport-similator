@@ -43,6 +43,7 @@ namespace KaohsiungSim.MapStreaming
         public bool Closed;
         public float WidthM;                         // road
         public float? HeightM;                       // building（null = 未知）
+        public float? Levels;                        // building:levels（null = 未知）
         public float SuggestedHeightM = 9f;          // building 估計暫代值
         public string HeightSource;
 
@@ -128,6 +129,7 @@ namespace KaohsiungSim.MapStreaming
                     HeightSource = f.GetString("height_source"),
                 };
                 if (f.HasNumber("height_m")) feat.HeightM = (float)f.GetNumber("height_m");
+                if (f.HasNumber("levels")) feat.Levels = (float)f.GetNumber("levels");
                 feat.Points = ParsePointList(f.GetArray("points"));
                 List<JsonValue> rings = f.GetArray("rings");
                 if (rings != null)

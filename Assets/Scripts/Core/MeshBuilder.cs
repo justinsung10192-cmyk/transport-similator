@@ -219,6 +219,124 @@ namespace KaohsiungSim.Core
             }
         }
 
+        /// <summary>
+        /// 四坡頂/金字塔冠：矩形底（baseSize=x,z 全寬）收分至矩形頂，
+        /// center 為 xz 中心、yaw 旋轉。四側梯形+頂面，法線自動。
+        /// </summary>
+        public void AddPyramidFrustum(Vector3 center, Vector2 baseSize,
+            Vector2 topSize, float baseY, float topY, float yawDeg = 0f)
+        {
+            Quaternion rot = Quaternion.Euler(0f, yawDeg, 0f);
+            Vector3[] baseCorners = new Vector3[4];
+            Vector3[] topCorners = new Vector3[4];
+            float[] sx = { -1f, 1f, 1f, -1f };
+            float[] sz = { -1f, -1f, 1f, 1f };
+            for (int i = 0; i < 4; i++)
+            {
+                baseCorners[i] = center + rot * new Vector3(
+                    sx[i] * baseSize.x * 0.5f, baseY, sz[i] * baseSize.y * 0.5f);
+                topCorners[i] = center + rot * new Vector3(
+                    sx[i] * topSize.x * 0.5f, topY, sz[i] * topSize.y * 0.5f);
+            }
+            for (int i = 0; i < 4; i++)
+            {
+                int j = (i + 1) % 4;
+                AddQuad(baseCorners[j], baseCorners[i],
+                        topCorners[i], topCorners[j]);
+            }
+            AddQuad(topCorners[0], topCorners[3], topCorners[2], topCorners[1]);
+        }
+
+        /// <summary>錐台圓柱（花托支柱/樹幹收分/塔身）：底/頂半徑可不同。</summary>
+        public void AddFrustumCylinder(Vector3 baseCenter, float rBottom,
+            float rTop, float height, int segments = 10, bool capTop = true)
+        {
+            for (int i = 0; i < segments; i++)
+            {
+                float a0 = i * Mathf.PI * 2f / segments;
+                float a1 = (i + 1) * Mathf.PI * 2f / segments;
+                Vector3 b0 = baseCenter + new Vector3(Mathf.Cos(a0) * rBottom, 0f, Mathf.Sin(a0) * rBottom);
+                Vector3 b1 = baseCenter + new Vector3(Mathf.Cos(a1) * rBottom, 0f, Mathf.Sin(a1) * rBottom);
+                Vector3 t0 = baseCenter + new Vector3(Mathf.Cos(a0) * rTop, height, Mathf.Sin(a0) * rTop);
+                Vector3 t1 = baseCenter + new Vector3(Mathf.Cos(a1) * rTop, height, Mathf.Sin(a1) * rTop);
+                AddQuad(b1, b0, t0, t1);
+            }
+            if (!capTop) return;
+            Vector3 topC = baseCenter + Vector3.up * height;
+            int ci = AddVert(topC, Vector3.up);
+            for (int i = 0; i < segments; i++)
+            {
+                float a0 = i * Mathf.PI * 2f / segments;
+                float a1 = (i + 1) * Mathf.PI * 2f / segments;
+                int i0 = AddVert(topC + new Vector3(Mathf.Cos(a0) * rTop, 0f, Mathf.Sin(a0) * rTop), Vector3.up);
+                int i1 = AddVert(topC + new Vector3(Mathf.Cos(a1) * rTop, 0f, Mathf.Sin(a1) * rTop), Vector3.up);
+                AddTri(ci, i1, i0);
+            }
+        }
+
+        /// <summary>水平圓盤（廣場鋪面/天窗/噴水池），flip 為朝下。</summary>
+        public void AddDisc(Vector3 center, float radius, float y,
+            int segments = 28, bool flip = false)
+        {
+            Vector3 n = flip ? Vector3.down : Vector3.up;
+            int ci = AddVert(new Vector3(center.x, y, center.z), n);
+            for (int i = 0; i < segments; i++)
+            {
+                float a0 = i * Mathf.PI * 2f / segments;
+                float a1 = (i + 1) * Mathf.PI * 2f / segments;
+                int i0 = AddVert(new Vector3(center.x + Mathf.Cos(a0) * radius, y,
+                    center.z + Mathf.Sin(a0) * radius), n);
+                int i1 = AddVert(new Vector3(center.x + Mathf.Cos(a1) * radius, y,
+                    center.z + Mathf.Sin(a1) * radius), n);
+                if (flip) AddTri(ci, i0, i1); else AddTri(ci, i1, i0);
+            }
+        }
+
+        /// <summary>水平圓環帶（廣場同心鋪面/天窗框/階梯踏面）。</summary>
+        public void AddRing(Vector3 center, float rInner, float rOuter,
+            float y, int segments = 32)
+        {
+            for (int i = 0; i < segments; i++)
+            {
+                float a0 = i * Mathf.PI * 2f / segments;
+                float a1 = (i + 1) * Mathf.PI * 2f / segments;
+                Vector3 p0 = new Vector3(center.x + Mathf.Cos(a0) * rInner, y, center.z + Mathf.Sin(a0) * rInner);
+                Vector3 p1 = new Vector3(center.x + Mathf.Cos(a1) * rInner, y, center.z + Mathf.Sin(a1) * rInner);
+                Vector3 p2 = new Vector3(center.x + Mathf.Cos(a1) * rOuter, y, center.z + Mathf.Sin(a1) * rOuter);
+                Vector3 p3 = new Vector3(center.x + Mathf.Cos(a0) * rOuter, y, center.z + Mathf.Sin(a0) * rOuter);
+                AddQuad(p0, p3, p2, p1);
+            }
+        }
+
+        /// <summary>任意姿態盒（斜樑/弧形屋簷段/唐破風曲線段）。</summary>
+        public void AddOrientedBox(Vector3 center, Vector3 size, Quaternion rot)
+        {
+            Vector3 hx = rot * new Vector3(size.x * 0.5f, 0f, 0f);
+            Vector3 hy = rot * new Vector3(0f, size.y * 0.5f, 0f);
+            Vector3 hz = rot * new Vector3(0f, 0f, size.z * 0.5f);
+            Vector3 p000 = center - hx - hy - hz, p100 = center + hx - hy - hz;
+            Vector3 p110 = center + hx + hy - hz, p010 = center - hx + hy - hz;
+            Vector3 p001 = center - hx - hy + hz, p101 = center + hx - hy + hz;
+            Vector3 p111 = center + hx + hy + hz, p011 = center - hx + hy + hz;
+            AddQuad(p001, p101, p111, p011);
+            AddQuad(p100, p000, p010, p110);
+            AddQuad(p101, p100, p110, p111);
+            AddQuad(p000, p001, p011, p010);
+            AddQuad(p011, p111, p110, p010);
+            AddQuad(p000, p100, p101, p001);
+        }
+
+        /// <summary>兩點間樑柱（桁架/斜撐/扶手），截面 thickness 方形。</summary>
+        public void AddBeam(Vector3 a, Vector3 b, float thickness)
+        {
+            Vector3 d = b - a;
+            float len = d.magnitude;
+            if (len < 1e-4f) return;
+            Quaternion rot = Quaternion.LookRotation(d / len, Vector3.up);
+            AddOrientedBox((a + b) * 0.5f,
+                new Vector3(thickness, thickness, len), rot);
+        }
+
         public Mesh Build(string name)
         {
             if (IsEmpty) return null;
