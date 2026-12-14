@@ -41,6 +41,7 @@ namespace KaohsiungSim.UI
         GameObject pausePanel;
         Text extraLabel, signalLabel;
         Text ledLabel, scheduleLabel, notchLabel;
+        GameObject subtitleBg, extraBg, scheduleBg; // v21 空字串時隱藏底板
         string ledSource = "";
         public bool Paused { get; private set; }
         public bool AnnounceOn = true;
@@ -72,10 +73,10 @@ namespace KaohsiungSim.UI
                 new Vector2(620f, 90f), 44, new Color(0.75f, 0.90f, 1f),
                 TextAnchor.MiddleRight);
 
-            // 導航箭頭（頂部中央下方）
+            // 導航箭頭（頂部中央下方；v21 下移避開 LED 跑馬燈條）
             RectTransform arrowHolder = UiFactory.Rect(root, "ArrowHolder",
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -175f), new Vector2(110f, 110f));
+                new Vector2(0f, -252f), new Vector2(110f, 110f));
             UiFactory.Panel(arrowHolder, "Bg", Vector2.zero, Vector2.one,
                 Vector2.zero, Vector2.zero, PanelBg);
             arrowRect = UiFactory.Rect(arrowHolder, "Arrow",
@@ -86,14 +87,17 @@ namespace KaohsiungSim.UI
             arrowImage.color = new Color(0.45f, 0.95f, 0.55f);
             arrowImage.raycastTarget = false;
 
-            // 右下速度 + 資訊
-            speedLabel = UiFactory.Label(root, "Speed", "0",
-                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-280f, 330f),
-                new Vector2(340f, 130f), 96, Color.white, TextAnchor.MiddleRight);
-            UiFactory.Label(root, "SpeedUnit", "km/h",
-                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-200f, 262f),
-                new Vector2(160f, 50f), 34, new Color(0.8f, 0.85f, 0.9f),
-                TextAnchor.MiddleRight);
+            // 右下速度 + 資訊（v21：速度表移到煞車鈕左側並加底板，
+            // 原位置被喇叭/油門按鈕遮住不可讀，見 v20 截圖 QA）
+            UiFactory.Panel(root, "SpeedBg", new Vector2(1f, 0f),
+                new Vector2(1f, 0f), new Vector2(-665f, 170f),
+                new Vector2(300f, 150f), PanelBg);
+            speedLabel = UiFactory.Label(root, "Speed", "0 km/h",
+                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-665f, 170f),
+                new Vector2(300f, 150f), 72, Color.white);
+            UiFactory.Panel(root, "InfoBg", new Vector2(0f, 1f),
+                new Vector2(0f, 1f), new Vector2(310f, -165f),
+                new Vector2(600f, 56f), PanelBg);
             infoLabel = UiFactory.Label(root, "Info", "",
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(310f, -165f),
                 new Vector2(580f, 56f), 36, new Color(0.85f, 0.90f, 0.95f),
@@ -104,10 +108,14 @@ namespace KaohsiungSim.UI
                 TextAnchor.MiddleRight);
             bellLabel.gameObject.SetActive(false);
 
-            // 字幕（播報常駐字幕）
+            // 字幕（播報常駐字幕；v21 加底板提升對比）
+            subtitleBg = UiFactory.Panel(root, "SubtitleBg", new Vector2(0.5f, 0f),
+                new Vector2(0.5f, 0f), new Vector2(0f, 64f),
+                new Vector2(900f, 56f), PanelBg).gameObject;
+            subtitleBg.SetActive(false);
             subtitleLabel = UiFactory.Label(root, "Subtitle", "",
-                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 86f),
-                new Vector2(1300f, 70f), 44, new Color(1f, 0.97f, 0.85f));
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 64f),
+                new Vector2(880f, 56f), 40, new Color(1f, 0.97f, 0.85f));
 
             // 功能按鈕（右上側排，避開頂部列）
             Button doorButton = UiFactory.TextButton(root, "DoorButton", "開門",
@@ -160,12 +168,15 @@ namespace KaohsiungSim.UI
                 new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-120f, -195f),
                 new Vector2(200f, 90f), ButtonBg, Color.white, 38,
                 () => DriveInput.HornPressed = true);
+            extraBg = UiFactory.Panel(root, "ExtraBg", new Vector2(0f, 1f),
+                new Vector2(0f, 1f), new Vector2(310f, -225f),
+                new Vector2(600f, 56f), PanelBg).gameObject;
             extraLabel = UiFactory.Label(root, "Extra", "",
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(310f, -225f),
-                new Vector2(900f, 56f), 36, new Color(1f, 0.90f, 0.60f),
+                new Vector2(580f, 56f), 34, new Color(1f, 0.90f, 0.60f),
                 TextAnchor.MiddleLeft);
             signalLabel = UiFactory.Label(root, "SignalState", "",
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -285f),
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -345f),
                 new Vector2(500f, 64f), 48, new Color(1f, 0.72f, 0.20f));
             // v13 LED 跑馬燈（頂欄下方橘字黑底，台灣公車/捷運車內 LED 近似）
             UiFactory.Panel(root, "LedBar", new Vector2(0.5f, 1f),
@@ -175,9 +186,13 @@ namespace KaohsiungSim.UI
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
                 new Vector2(0f, -132f), new Vector2(1160f, 52f), 40,
                 new Color(1f, 0.55f, 0.15f));
+            // v21 時刻表加底板（原無底色、淺綠字壓建築立面不可讀）
+            scheduleBg = UiFactory.Panel(root, "ScheduleBg", new Vector2(1f, 1f),
+                new Vector2(1f, 1f), new Vector2(-330f, -190f),
+                new Vector2(620f, 56f), PanelBg).gameObject;
             scheduleLabel = UiFactory.Label(root, "Schedule", "",
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-330f, -190f),
-                new Vector2(620f, 52f), 38, new Color(0.65f, 0.95f, 0.70f),
+                new Vector2(600f, 52f), 38, new Color(0.65f, 0.95f, 0.70f),
                 TextAnchor.MiddleRight);
             notchLabel = UiFactory.Label(root, "Notch", "",
                 new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-600f, 440f),
@@ -267,6 +282,7 @@ namespace KaohsiungSim.UI
         public void ShowSubtitle(string text, float seconds = 4f)
         {
             subtitleLabel.text = text;
+            if (subtitleBg != null) subtitleBg.SetActive(text.Length > 0);
             subtitleTimer = seconds;
         }
 
@@ -285,15 +301,18 @@ namespace KaohsiungSim.UI
             distanceLabel.text = state.DistanceM >= 1000f
                 ? (state.DistanceM / 1000f).ToString("0.00") + " km"
                 : Mathf.RoundToInt(Mathf.Max(0f, state.DistanceM)) + " m";
-            speedLabel.text = Mathf.RoundToInt(state.SpeedKmh).ToString();
+            speedLabel.text = Mathf.RoundToInt(state.SpeedKmh) + " km/h";
             infoLabel.text = "乘客 " + state.PassengerCount
                              + "　滿意度 " + Mathf.RoundToInt(state.Satisfaction);
             bellLabel.gameObject.SetActive(state.Bell);
             extraLabel.text = state.ExtraInfo ?? "";
+            if (extraBg != null) extraBg.SetActive(extraLabel.text.Length > 0);
             bool blink = (Time.unscaledTime % 0.9f) < 0.5f;
             signalLabel.text = state.TurnSignal < 0 && blink ? "◀ 方向燈"
                              : state.TurnSignal > 0 && blink ? "方向燈 ▶" : "";
             scheduleLabel.text = state.ScheduleLabel ?? "";
+            if (scheduleBg != null)
+                scheduleBg.SetActive(scheduleLabel.text.Length > 0);
             notchLabel.text = state.NotchLabel ?? "";
             // LED 跑馬燈：字元輪轉捲動（每 0.16 秒移一字）
             string led = state.LedText ?? "";
@@ -319,7 +338,11 @@ namespace KaohsiungSim.UI
             if (subtitleTimer > 0f)
             {
                 subtitleTimer -= Time.deltaTime;
-                if (subtitleTimer <= 0f) subtitleLabel.text = "";
+                if (subtitleTimer <= 0f)
+                {
+                    subtitleLabel.text = "";
+                    if (subtitleBg != null) subtitleBg.SetActive(false);
+                }
             }
         }
     }

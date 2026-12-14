@@ -184,6 +184,18 @@ namespace KaohsiungSim.MapStreaming
                     .AddRibbon(f.Points, width + walk, y - 0.05f);
                 getBucket("curb", SimPalette.Curb, false, 0.15f).Builder
                     .AddRibbon(f.Points, width + 0.5f, y - 0.025f);
+                // v23 人行道細節：兩側導盲磚黃帶（沿人行道中段）＋每 3m
+                // 鋪面伸縮縫橫線，避免大片灰色無紋理（v20 截圖 QA）。
+                // 位置為程序近似，非 OSM 導盲磚實測。
+                float band = walk * 0.5f;                 // 單側人行道寬
+                float tactileOff = width * 0.5f + band * 0.55f;
+                MeshBuilder tactile = getBucket("tactile", SimPalette.TactilePaving, false, 0.15f).Builder;
+                tactile.AddRibbon(OffsetPolyline(f.Points, tactileOff), 0.3f, y - 0.02f);
+                tactile.AddRibbon(OffsetPolyline(f.Points, -tactileOff), 0.3f, y - 0.02f);
+                MeshBuilder seam = getBucket("sidewalk_seam", SimPalette.SidewalkSeam, false, 0.15f).Builder;
+                float seamOff = width * 0.5f + band * 0.5f;
+                AddSidewalkSeams(seam, f.Points, seamOff, band, y - 0.03f);
+                AddSidewalkSeams(seam, f.Points, -seamOff, band, y - 0.03f);
             }
             getBucket(key, color, false, 0.15f).Builder.AddRibbon(f.Points, width, y);
 
@@ -216,7 +228,11 @@ namespace KaohsiungSim.MapStreaming
                 }
                 else
                 {
+                    // v23 次要寬路補白邊線（原僅中心虛線，截圖讀感像無標線）
                     AddDashes(marking, f.Points, 3f, 6f, 0.15f, my);
+                    float edge = width * 0.5f - 0.35f;
+                    marking.AddRibbon(OffsetPolyline(f.Points, edge), 0.12f, my);
+                    marking.AddRibbon(OffsetPolyline(f.Points, -edge), 0.12f, my);
                 }
             }
 
@@ -258,6 +274,36 @@ namespace KaohsiungSim.MapStreaming
                     Vector2 mid = a + dir * ((s + e) * 0.5f);
                     builder.AddFlatQuad(new Vector3(mid.x, 0f, mid.y),
                         new Vector3(dir.x, 0f, dir.y), lineWidth, e - s, y);
+                }
+                acc += segLen;
+            }
+        }
+
+        /// <summary>
+        /// v23 人行道鋪面伸縮縫：沿折線每 3m 一道橫線，offset 為縫中心
+        /// 距路中心線距離（正負分兩側），bandWidth 為單側人行道寬。
+        /// 整數步進避免浮點迴圈問題（同 AddDashes 規則）。
+        /// </summary>
+        static void AddSidewalkSeams(MeshBuilder builder, List<Vector2> points,
+            float offset, float bandWidth, float y)
+        {
+            const float spacing = 3f;
+            float acc = 0f;
+            for (int i = 0; i < points.Count - 1; i++)
+            {
+                Vector2 a = points[i], b = points[i + 1];
+                float segLen = (b - a).magnitude;
+                if (segLen < 0.01f) continue;
+                Vector2 dir = (b - a) / segLen;
+                Vector2 normal = new Vector2(dir.y, -dir.x);
+                int kStart = Mathf.CeilToInt(acc / spacing);
+                int kEnd = Mathf.FloorToInt((acc + segLen) / spacing);
+                for (int k = kStart; k <= kEnd; k++)
+                {
+                    float s = k * spacing - acc;
+                    Vector2 p = a + dir * s + normal * offset;
+                    builder.AddFlatQuad(new Vector3(p.x, 0f, p.y),
+                        new Vector3(dir.x, 0f, dir.y), bandWidth, 0.06f, y);
                 }
                 acc += segLen;
             }
