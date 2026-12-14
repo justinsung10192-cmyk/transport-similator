@@ -77,7 +77,7 @@ namespace KaohsiungSim.Core
         }
 
 
-        static readonly Texture2D[] facadeTexes = new Texture2D[9];
+        static readonly Texture2D[] facadeTexes = new Texture2D[11]; // v17 +2 種
 
         /// <summary>台灣建築立面貼圖（程序生成）：一格 = 一開間 x 一層樓。
         /// 窗框/深色玻璃/冷氣室外機/陽台欄杆/樓板陰影，repeat 平鋪。</summary>
@@ -85,7 +85,7 @@ namespace KaohsiungSim.Core
         // 0 公寓陽台 1 透天鐵窗 2 二丁掛磁磚 3 玻璃帷幕 4 洗石子老屋 5 現代大樓
         static Texture2D FacadeTexture(int variant)
         {
-            variant = ((variant % 9) + 9) % 9;
+            variant = ((variant % 11) + 11) % 11;
             if (facadeTexes[variant] != null) return facadeTexes[variant];
             const int W = 256, H = 256;
             var px = new Color32[W * H];
@@ -200,6 +200,26 @@ namespace KaohsiungSim.Core
                     Rect(x, rng.Next(120), x + 4, rng.Next(120) + len,
                          new Color32(150, 96, 64, 255));
                 }
+            }
+            else if (variant == 9)
+            {   // v17 老公寓：鐵窗陽台外推 + 曬衣 + 水管
+                Rect(18, 66, 238, 240, new Color32(96, 94, 92, 255));
+                Rect(26, 74, 230, 232, glass); Rect(26, 160, 230, 232, glassHi);
+                for (int x = 30; x < 230; x += 16) Rect(x, 70, x + 4, 236, new Color32(66, 66, 68, 255));
+                Rect(22, 148, 234, 156, new Color32(66, 66, 68, 255));
+                Rect(40, 196, 92, 232, new Color32(210, 120, 130, 255)); // 曬衣
+                Rect(104, 200, 150, 230, new Color32(120, 160, 200, 255));
+                Rect(244, 0, 252, H, new Color32(140, 138, 134, 255)); // 水管
+                Rect(0, 240, W, 256, slab);
+            }
+            else if (variant == 10)
+            {   // v17 透天新式：深灰飾板 + 落地窗 + 格柵
+                for (int i = 0; i < px.Length; i++) px[i] = new Color32(88, 90, 94, 255);
+                Rect(28, 52, 228, 236, new Color32(40, 52, 64, 255));
+                Rect(28, 150, 228, 236, new Color32(72, 96, 118, 255));
+                for (int x = 36; x < 228; x += 24) Rect(x, 52, x + 5, 236, new Color32(52, 54, 58, 255));
+                Rect(0, 236, W, 256, new Color32(60, 62, 66, 255));
+                Rect(0, 0, W, 18, new Color32(120, 122, 126, 255));
             }
             // 通用雨漬：窗下深色 streak
             if (variant != 3)
@@ -341,7 +361,7 @@ namespace KaohsiungSim.Core
             if (heightM >= 45f) return h % 3 == 0 ? 5 : 3;
             if (heightM >= 24f) return new[] { 0, 5, 3, 7, 0 }[h % 5];
             // v13 低樓加入騎樓店面(6)/磁磚公寓(7)/鐵皮加蓋(8)
-            return new[] { 1, 2, 6, 0, 4, 7, 1, 8, 2, 6 }[h % 10];
+            return new[] { 1, 2, 6, 0, 4, 7, 9, 8, 10, 6, 9, 1 }[h % 12]; // v17 含老公寓/新透天
         }
 
         /// <summary>依 OSM id 雜湊決定牆面色，同一棟每次載入顏色一致。</summary>

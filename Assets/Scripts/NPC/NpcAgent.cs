@@ -28,6 +28,8 @@ namespace KaohsiungSim.NPC
         public bool GaveUp { get; private set; }
 
         Transform armPivot;
+        Transform leftArmPivot, legLPivot, legRPivot;
+        float walkPhase;
         TextMesh bubble;
         GameObject bubbleGo;
         float bubbleTimer;
@@ -132,26 +134,35 @@ namespace KaohsiungSim.NPC
             }
 
             // v12 人物細節：雙腿、鞋、左臂、髮型（依 seed）
+            // v17 走路動畫：雙腿/左臂改髖/肩樞紐，行走時擺動
             Color pants = new Color(0.22f, 0.24f, 0.32f);
             foreach (float lx in new[] { -0.11f, 0.11f })
             {
+                var hip = new GameObject("HipPivot");
+                hip.transform.SetParent(transform, false);
+                hip.transform.localPosition = new Vector3(lx, 0.56f, 0f);
+                if (lx < 0f) legLPivot = hip.transform; else legRPivot = hip.transform;
                 var leg = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                leg.transform.SetParent(transform, false);
-                leg.transform.localPosition = new Vector3(lx, 0.28f, 0f);
+                leg.transform.SetParent(hip.transform, false);
+                leg.transform.localPosition = new Vector3(0f, -0.28f, 0f);
                 leg.transform.localScale = new Vector3(0.15f, 0.28f, 0.15f);
                 DestroyCollider(leg);
                 leg.GetComponent<MeshRenderer>().sharedMaterial = SimMaterials.Get(pants);
                 var shoe = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                shoe.transform.SetParent(transform, false);
-                shoe.transform.localPosition = new Vector3(lx, 0.05f, 0.06f);
+                shoe.transform.SetParent(hip.transform, false);
+                shoe.transform.localPosition = new Vector3(0f, -0.51f, 0.06f);
                 shoe.transform.localScale = new Vector3(0.16f, 0.10f, 0.30f);
                 DestroyCollider(shoe);
                 shoe.GetComponent<MeshRenderer>().sharedMaterial =
                     SimMaterials.Get(new Color(0.92f, 0.92f, 0.92f));
             }
+            var lShoulder = new GameObject("LeftArmPivot");
+            lShoulder.transform.SetParent(transform, false);
+            lShoulder.transform.localPosition = new Vector3(-0.28f, 1.38f, 0f);
+            leftArmPivot = lShoulder.transform;
             var leftArm = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            leftArm.transform.SetParent(transform, false);
-            leftArm.transform.localPosition = new Vector3(-0.28f, 1.05f, 0f);
+            leftArm.transform.SetParent(lShoulder.transform, false);
+            leftArm.transform.localPosition = new Vector3(0f, -0.32f, 0f);
             leftArm.transform.localScale = new Vector3(0.11f, 0.34f, 0.11f);
             DestroyCollider(leftArm);
             leftArm.GetComponent<MeshRenderer>().sharedMaterial = SimMaterials.Get(clothes);
@@ -303,6 +314,12 @@ namespace KaohsiungSim.NPC
                 }
             }
 
+            if (!hasWalkTarget)
+            {
+                if (legLPivot != null) legLPivot.localRotation = Quaternion.Slerp(legLPivot.localRotation, Quaternion.identity, dt * 8f);
+                if (legRPivot != null) legRPivot.localRotation = Quaternion.Slerp(legRPivot.localRotation, Quaternion.identity, dt * 8f);
+                if (leftArmPivot != null) leftArmPivot.localRotation = Quaternion.Slerp(leftArmPivot.localRotation, Quaternion.identity, dt * 8f);
+            }
             if (hasWalkTarget)
             {
                 Vector3 pos = transform.position;
@@ -322,6 +339,14 @@ namespace KaohsiungSim.NPC
                     FaceToward(walkTarget);
                     float speed = Personality == NpcPersonality.Elder ? 0.85f
                         : Personality == NpcPersonality.Student ? 1.75f : 1.45f;
+                    // v17 走路擺腿/擺臂（左右反相、臂與同側腿反相）
+                    walkPhase += dt * speed * 3.4f;
+                    float swing = Mathf.Sin(walkPhase) * 30f;
+                    if (legLPivot != null) legLPivot.localRotation = Quaternion.Euler(swing, 0f, 0f);
+                    if (legRPivot != null) legRPivot.localRotation = Quaternion.Euler(-swing, 0f, 0f);
+                    if (leftArmPivot != null) leftArmPivot.localRotation = Quaternion.Euler(-swing * 0.7f, 0f, 0f);
+                    if (armPivot != null && State != NpcState.Waving)
+                        armPivot.localRotation = Quaternion.Euler(swing * 0.7f, 0f, 0f);
                     Vector3 next = pos + to.normalized * Mathf.Min(dist, speed * dt);
                     next.y = Mathf.Abs(Mathf.Sin(Time.time * 9f + bobPhase)) * 0.045f; // 走路起伏
                     transform.position = next;

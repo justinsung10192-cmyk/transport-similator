@@ -165,6 +165,35 @@ namespace KaohsiungSim.App
             cameraRig = camGo.AddComponent<CameraRig>();
             cameraRig.Initialize(cam);
 
+            // v17 天空漸層穹頂（跟隨相機、半徑<far；南台灣午後藍天近似，非實景）
+            var sky = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            sky.name = "SkyDome";
+            var skyCol = sky.GetComponent<Collider>();
+            if (skyCol != null) Object.Destroy(skyCol);
+            sky.transform.SetParent(camGo.transform, false);
+            sky.transform.localScale = new Vector3(2800f, 2800f, 2800f);
+            var skyTex = new Texture2D(4, 128, TextureFormat.RGBA32, false);
+            for (int y = 0; y < 128; y++)
+            {
+                float t = y / 127f; // v=0 底部地平、v=1 天頂（球體 UV）
+                Color c = Color.Lerp(new Color(0.82f, 0.88f, 0.94f),
+                                     new Color(0.30f, 0.55f, 0.86f),
+                                     Mathf.Pow(t, 0.65f));
+                for (int x = 0; x < 4; x++) skyTex.SetPixel(x, y, c);
+            }
+            skyTex.wrapMode = TextureWrapMode.Clamp;
+            skyTex.Apply();
+            var skyMat = new Material(SimMaterials.Get(Color.white, true));
+            if (skyMat.HasProperty("_BaseMap")) skyMat.SetTexture("_BaseMap", skyTex);
+            if (skyMat.HasProperty("_MainTex")) skyMat.SetTexture("_MainTex", skyTex);
+            if (skyMat.HasProperty("_BaseColor")) skyMat.SetColor("_BaseColor", Color.white);
+            if (skyMat.HasProperty("_Color")) skyMat.SetColor("_Color", Color.white);
+            skyMat.SetInt("_Cull", 1); // Cull Front：只看內側
+            var skyRenderer = sky.GetComponent<MeshRenderer>();
+            skyRenderer.sharedMaterial = skyMat;
+            skyRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            skyRenderer.receiveShadows = false;
+
             var sunGo = new GameObject("Sun");
             sunGo.transform.rotation = Quaternion.Euler(52f, -38f, 0f);
             Light sun = sunGo.AddComponent<Light>();
