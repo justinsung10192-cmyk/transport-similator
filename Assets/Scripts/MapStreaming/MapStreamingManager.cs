@@ -210,11 +210,13 @@ namespace KaohsiungSim.MapStreaming
             loaded[coord] = built;
             CollisionWorld.RegisterTile(coord, built.BuildingBounds);
             if (built.SignCount > 0 || built.TunnelRibs > 0
-                || built.Trees > 0 || built.Lamps > 0 || built.RoofDetails > 0)
+                || built.Trees > 0 || built.Lamps > 0 || built.RoofDetails > 0
+                || built.Crosswalks > 0)
                 Debug.Log("[Map] " + coord + " 招牌 " + built.SignCount
                           + " 面, 隧道環框 " + built.TunnelRibs
                           + ", 路樹 " + built.Trees + ", 路燈 " + built.Lamps
-                          + ", 屋頂細節 " + built.RoofDetails);
+                          + ", 屋頂細節 " + built.RoofDetails
+                          + ", 斑馬線 " + built.Crosswalks + " 臂");
             if (built.SkippedBuildings > 0)
                 Debug.Log("[Map] " + coord + " 淨空略過建築 " + built.SkippedBuildings + " 棟");
         }

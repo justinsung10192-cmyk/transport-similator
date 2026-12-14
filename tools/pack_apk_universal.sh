@@ -6,14 +6,14 @@ JDK=~/Unity/Hub/Editor/6000.3.30f1/Editor/Data/PlaybackEngines/AndroidPlayer/Ope
 export JAVA_HOME=$JDK PATH=$JDK/bin:$PATH
 G=~/unity-build/Builds/Android/GradleExport
 W=~/unity-build/manual-apk-universal
-OUT=~/workspace/unity-kaohsiung-sim/Builds/Android/KaohsiungSim-universal-v6.apk
+OUT=~/workspace/unity-kaohsiung-sim/Builds/Android/KaohsiungSim-universal-v7.apk
 rm -rf $W; mkdir -p $W/res-compiled $W/classes $W/dex $(dirname $OUT)
 python3 - <<'PY'
 import pathlib
 g=pathlib.Path.home()/"unity-build/Builds/Android/GradleExport"
 m=(g/"unityLibrary/src/main/AndroidManifest.xml").read_text()
 m=m.replace('<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">',
- '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.kaohsiungsim.app" android:versionCode="6" android:versionName="1.5">\n  <uses-sdk android:minSdkVersion="25" android:targetSdkVersion="34" />')
+ '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.kaohsiungsim.app" android:versionCode="7" android:versionName="1.6">\n  <uses-sdk android:minSdkVersion="25" android:targetSdkVersion="34" />')
 m=m.replace('<application android:appCategory="game"','<application android:label="高雄交通模擬器" android:icon="@mipmap/app_icon" android:appCategory="game"')
 m=m.replace('<uses-permission android:name="android.permission.INTERNET" />',
  '<uses-permission android:name="android.permission.INTERNET" />\n  <permission android:name="com.kaohsiungsim.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" android:protectionLevel="signature" />\n  <uses-permission android:name="com.kaohsiungsim.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" />')

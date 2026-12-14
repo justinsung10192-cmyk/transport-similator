@@ -28,6 +28,7 @@ namespace KaohsiungSim.MapStreaming
             public int Trees;
             public int Lamps;
             public int RoofDetails;
+            public int Crosswalks;
         }
 
         // v9 每 tile 硬上限（500m 分塊）：先到先得、依 feature 順序確定性填滿。
@@ -117,6 +118,9 @@ namespace KaohsiungSim.MapStreaming
                     case "transit_node": BuildTransitNode(f, GetBucket); break;
                 }
             }
+
+            // 斑馬線進 marking 分桶，必須在下方分桶 mesh 建置前完成
+            built.Crosswalks = BuildCrosswalks(data, GetBucket);
 
             var root = new GameObject(data.Coord.ToString());
             root.transform.SetParent(parent, false);
@@ -340,6 +344,129 @@ namespace KaohsiungSim.MapStreaming
                 }
                 acc += segLen;
             }
+        }
+
+        sealed class RoadArm
+        {
+            public string Id;
+            public string Highway;
+            public float Width;
+            public Vector2 Node;
+            public Vector2 Dir;
+            public float SegLen;
+        }
+
+        /// <summary>
+        /// v11 路口斑馬線＋停止線（由 OSM 道路幾何推導，非實測標線資料）：
+        /// 道路折線共享座標節點收集各方向「臂」，去重近平行方向後若 ≥3 臂且
+        /// 來自 ≥2 條路，判定為路口；在主要道路臂（寬 ≥8m，匝道/高速除外）
+        /// 上、依橫交道路半寬外推處畫縱向白條斑馬線（條寬/間隔 0.45m、帶深 3m，
+        /// 台灣常見型式近似）與其外側停止線。
+        /// 要素以重心歸屬單一 tile，故每臂只由擁有該路段的 tile 繪製、不重複；
+        /// 但橫交路段若歸屬其他 tile，本 tile 可能看不到完整路口而漏畫
+        /// （離線統計：per-tile 可判定路口約為全域的一半，誠實標註）。
+        /// 每 tile 上限 120 臂守頂點成本（離線統計單 tile 最多 97 臂）。
+        /// </summary>
+        static int BuildCrosswalks(MapTileData data,
+            System.Func<string, Color, bool, float, Bucket> getBucket)
+        {
+            var nodes = new Dictionary<long, List<RoadArm>>();
+            foreach (TileFeature f in data.Features)
+            {
+                if (f.Category != "road" || f.Points == null || f.Points.Count < 2) continue;
+                string hw = f.Tag("highway") ?? "";
+                bool major = hw == "primary" || hw == "secondary"
+                             || hw == "tertiary" || hw == "trunk";
+                bool minor = hw == "residential" || hw == "unclassified"
+                             || hw == "living_street";
+                if (!major && !minor) continue; // 匝道/高速/小徑不設斑馬線
+                float width = Mathf.Clamp(f.WidthM > 0 ? f.WidthM : 6f, 1.2f, 45f);
+                for (int i = 0; i < f.Points.Count; i++)
+                {
+                    Vector2 p = f.Points[i];
+                    long key = ((long)Mathf.RoundToInt(p.x * 2f) << 32)
+                               ^ (uint)Mathf.RoundToInt(p.y * 2f);
+                    for (int j = i - 1; j <= i + 1; j += 2)
+                    {
+                        if (j < 0 || j >= f.Points.Count) continue;
+                        Vector2 d = f.Points[j] - p;
+                        float len = d.magnitude;
+                        if (len < 3f) continue;
+                        List<RoadArm> arms;
+                        if (!nodes.TryGetValue(key, out arms))
+                        {
+                            arms = new List<RoadArm>();
+                            nodes[key] = arms;
+                        }
+                        arms.Add(new RoadArm
+                        {
+                            Id = f.Id, Highway = hw, Width = width,
+                            Node = p, Dir = d / len, SegLen = len,
+                        });
+                    }
+                }
+            }
+
+            var keys = new List<long>(nodes.Keys);
+            keys.Sort(); // 確定性順序（上限截斷時結果一致）
+            MeshBuilder marking = null;
+            int drawn = 0;
+            foreach (long key in keys)
+            {
+                if (drawn >= 120) break;
+                // 去重近平行同向臂（雙向分離車道/同路重複段）
+                var uniq = new List<RoadArm>();
+                foreach (RoadArm arm in nodes[key])
+                {
+                    bool dup = false;
+                    foreach (RoadArm u in uniq)
+                        if (Vector2.Dot(arm.Dir, u.Dir) > 0.94f) { dup = true; break; }
+                    if (!dup) uniq.Add(arm);
+                }
+                if (uniq.Count < 3) continue;
+                var ids = new HashSet<string>();
+                bool anyMajor = false;
+                foreach (RoadArm arm in uniq)
+                {
+                    ids.Add(arm.Id);
+                    if (arm.Highway != "residential" && arm.Highway != "unclassified"
+                        && arm.Highway != "living_street") anyMajor = true;
+                }
+                if (ids.Count < 2 || !anyMajor) continue; // 單路彎折不是路口
+
+                foreach (RoadArm arm in uniq)
+                {
+                    if (drawn >= 120) break;
+                    bool major = arm.Highway == "primary" || arm.Highway == "secondary"
+                                 || arm.Highway == "tertiary" || arm.Highway == "trunk";
+                    if (!major || arm.Width < 8f) continue;
+                    // 斑馬線帶中心：橫交（非平行）道路最大半寬 + 帶半深 + 間隔
+                    float crossHalf = 3f;
+                    foreach (RoadArm other in uniq)
+                        if (Mathf.Abs(Vector2.Dot(arm.Dir, other.Dir)) < 0.7f)
+                            crossHalf = Mathf.Max(crossHalf, other.Width * 0.5f);
+                    float offset = crossHalf + 2.2f;
+                    if (offset + 2.6f > arm.SegLen) continue; // 下一節點太近，不硬畫
+                    if (marking == null)
+                        marking = getBucket("marking", SimPalette.RoadMarking, false, 0.15f).Builder;
+                    Vector2 perp = new Vector2(arm.Dir.y, -arm.Dir.x);
+                    Vector3 fwd = new Vector3(arm.Dir.x, 0f, arm.Dir.y);
+                    float usable = arm.Width - 1.6f;
+                    int bars = Mathf.Max(1, Mathf.FloorToInt((usable + 0.45f) / 0.9f));
+                    float start = -(bars - 1) * 0.9f * 0.5f;
+                    for (int b = 0; b < bars; b++)
+                    {
+                        Vector2 c = arm.Node + arm.Dir * offset + perp * (start + b * 0.9f);
+                        marking.AddFlatQuad(new Vector3(c.x, 0f, c.y), fwd, 0.45f, 3f, 0.095f);
+                    }
+                    // 停止線（斑馬線外側 0.8m）
+                    Vector2 s = arm.Node + arm.Dir * (offset + 2.3f);
+                    marking.AddFlatQuad(new Vector3(s.x, 0f, s.y), fwd,
+                        arm.Width - 1.2f, 0.4f, 0.095f);
+                    drawn++;
+                }
+            }
+            return drawn;
         }
 
         static void BuildBuilding(TileFeature f,

@@ -123,3 +123,21 @@ adb install -r Builds/Android/KaohsiungSim.apk
   arm64+x86_64、簽名 v2+v3 通過、UnityPlayerActivity 無 AndroidX；
   sha256 de7d44309f867060bf2950480f76cd1f501977582f1d3e0ec14ade4fe1904007。
   安裝前先解除安裝舊版（debug keystore 簽名）。真機啟動仍待使用者實測。
+
+## v11 路口標線批次（2026-12-14 09:46 輪，待建置驗證）
+- 路口斑馬線＋停止線：由 OSM 道路共享節點推導路口（去重近平行臂後
+  ≥3 方向、≥2 條路、含主要道路），主要道路臂（寬 ≥8m）依橫交路半寬
+  外推畫縱向白條（0.45m 條/間隔、帶深 3m）與停止線；匝道/高速/小徑不畫。
+  每臂只由擁有該路段的 tile 繪製不重複；橫交路段歸屬其他 tile 時可能
+  漏畫（per-tile 可判定路口約全域一半）。
+- 離線複算（與 C# 同邏輯）：全圖 5,434 臂、645/2,031 分塊有斑馬線、
+  單 tile 最多 59 臂（上限 120）、白條合計約 5.8 萬。
+- 靜態自檢 check_csharp.py PASS（36 檔、資料契約 46/45/25/25、2,031 分塊）。
+- **卡點：Unity 授權失效**。2026-12-14 10:04（Asia/Taipei）Linux 建置
+  exit 198「No valid Unity Editor license found」；Licensing log 顯示
+  MachineBinding 雜湊與授權檔不符（VM 機器身分已變更），07:51 的 v10
+  建置時仍正常。需使用者以 Unity 帳號重新啟用 Personal 授權後才能
+  建置/截圖自測/打包 APK；程式碼已同步至 ~/unity-build 待建置。
+- pack_apk_v11.sh 已備（versionCode 11/2.0），授權恢復後依序：
+  Linux 建置→自測截圖（menu/driving/metro-v11）→Android export→打包→上傳。
+- 未驗證：v11 編譯、斑馬線實際畫面、真機啟動/觸控/幀率/廣播發聲。
