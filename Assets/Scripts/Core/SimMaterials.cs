@@ -293,6 +293,9 @@ namespace KaohsiungSim.Core
         public static readonly Color Curb = new Color(0.30f, 0.29f, 0.28f);
         public static readonly Color CenterYellow = new Color(0.92f, 0.72f, 0.16f);
         public static readonly Color CurbRed = new Color(0.78f, 0.16f, 0.14f);
+        // v23 人行道細節：導盲磚黃帶與鋪面伸縮縫（近似色）
+        public static readonly Color TactilePaving = new Color(0.82f, 0.62f, 0.14f);
+        public static readonly Color SidewalkSeam = new Color(0.27f, 0.26f, 0.25f);
         public static readonly Color Green = new Color(0.14f, 0.32f, 0.13f);
         public static readonly Color GreenDark = new Color(0.09f, 0.24f, 0.11f);
         public static readonly Color Water = new Color(0.20f, 0.45f, 0.65f);
