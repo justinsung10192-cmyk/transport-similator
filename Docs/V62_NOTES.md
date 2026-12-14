@@ -52,3 +52,18 @@
 - 授權恢復後：建置 v62、截圖自測、打包發布、delta log 校準
   特區/紅樓全量註冊。
 - 未恢復前：明細實際生成數量測、verdict 簽章欄位設計。
+
+## 建置發布（2026-12-15 06:53，授權恢復後）
+- Linux player 自測截圖 menu/driving/interior/metro-v62.png 親檢通過，
+  FareTest PASS、無 Exception、[Update] current=62。
+- 首次 Unity 編譯抓到 asmdef 缺引用：MapStreaming/Routes 補
+  KaohsiungSim.Content 引用後通過（夜間靜態檢查未抓到）。
+- Android 匯出成功，手動打包重編 libil2cpp 雙架構，簽名 v2/v3 驗證通過。
+- APK 原 105.9MB 超上傳上限 413；改壓縮 StreamingAssets JSON
+  （移除 aapt2 -0 json，pack_apk_v62.sh 已同步）降至 81,942,144 bytes，
+  sha256 eb7fdda2e61851c2e376502dcaf85e46041215b2d6e69e4f216c6fd9097e3760。
+- 發布：version.json+catalog.json 推 GitHub（commit 8abaa410），
+  live 讀回 versionCode 62、catalog HTTP 200；程式碼同步 commit 9f75fedf
+  （廣播音檔未推）。dataPacks url 仍空，遊戲沿用內建資料，
+  Cloudflare 託管之後遷移（使用者 06:52 決定、06:53 先發布）。
+- 未真機驗證：JSON 壓縮後 Android 讀取、自動更新下載安裝、觸控/幀率/廣播。
