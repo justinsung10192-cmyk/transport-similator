@@ -261,6 +261,47 @@ namespace KaohsiungSim.Core
             return m;
         }
 
+        static Material textMaterial;
+        static bool textMaterialHooked;
+
+        /// <summary>
+        /// v29 深度測試文字材質：TextMesh 預設字型材質（GUI/Text Shader）
+        /// 不做深度遮擋，站牌背面標籤穿透牌面與正面重疊（截圖實證）。
+        /// 改用 Resources/SimText.shader（ZTest LEqual），_MainTex 綁動態
+        /// 字型圖集、顏色走 vertex color；圖集重建時同步更新貼圖引用。
+        /// shader 載入失敗時退回字型材質（文字仍可見、僅失去遮擋）。
+        /// </summary>
+        public static Material TextMaterial
+        {
+            get
+            {
+                Font font = UiFont;
+                if (textMaterial == null)
+                {
+                    Shader shader = Resources.Load<Shader>("SimText");
+                    if (shader == null)
+                    {
+                        Debug.LogError("[Materials] SimText shader 載入失敗，退回字型材質");
+                        return font != null ? font.material : null;
+                    }
+                    textMaterial = new Material(shader) { name = "SimTextDepth" };
+                    if (!textMaterialHooked)
+                    {
+                        textMaterialHooked = true;
+                        Font.textureRebuilt += rebuilt =>
+                        {
+                            if (textMaterial != null && rebuilt != null
+                                && rebuilt.material != null)
+                                textMaterial.mainTexture = rebuilt.material.mainTexture;
+                        };
+                    }
+                }
+                if (font != null && font.material != null)
+                    textMaterial.mainTexture = font.material.mainTexture;
+                return textMaterial;
+            }
+        }
+
         /// <summary>中文字型：TMP 預設字型無 CJK 字形，改用系統動態字型（Android 內建 Noto Sans CJK）。</summary>
         static Font uiFont;
         public static Font UiFont

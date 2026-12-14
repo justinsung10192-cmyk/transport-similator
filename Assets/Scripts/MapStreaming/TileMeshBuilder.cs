@@ -79,7 +79,16 @@ namespace KaohsiungSim.MapStreaming
                 Bucket b;
                 if (!buckets.TryGetValue(key, out b))
                 {
-                    b = new Bucket { Material = key.StartsWith("facade") ? SimMaterials.GetFacade(color, key.Length > 6 && char.IsDigit(key[6]) ? key[6] - '0' : 0) : SimMaterials.Get(color, false, smoothness), CastShadow = shadow };
+                    // v29 立面變體解析修復：舊碼只取一位數，variant 10（透天
+                    // 新式）被誤讀為 1，近距重複感加劇；改解析 facade 後至
+                    // '_' 前的完整整數。
+                    int facadeVariant = 0;
+                    if (key.StartsWith("facade"))
+                    {
+                        int us = key.IndexOf('_');
+                        if (us > 6) int.TryParse(key.Substring(6, us - 6), out facadeVariant);
+                    }
+                    b = new Bucket { Material = key.StartsWith("facade") ? SimMaterials.GetFacade(color, facadeVariant) : SimMaterials.Get(color, false, smoothness), CastShadow = shadow };
                     buckets[key] = b;
                 }
                 return b;

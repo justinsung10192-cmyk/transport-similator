@@ -202,7 +202,10 @@ namespace KaohsiungSim.NPC
             bubble.color = Color.white;
             var renderer = bubbleGo.GetComponent<MeshRenderer>();
             if (renderer != null && bubble.font != null)
-                renderer.sharedMaterial = bubble.font.material;
+                renderer.sharedMaterial = SimMaterials.TextMaterial; // v30 深度測試，氣泡不穿牆
+            if (renderer != null)
+                renderer.shadowCastingMode =
+                    UnityEngine.Rendering.ShadowCastingMode.Off;
             bubbleGo.SetActive(false);
             bobPhase = seed * 1.7f;
         }

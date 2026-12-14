@@ -136,6 +136,9 @@ namespace KaohsiungSim.MapStreaming
             labelGo.transform.SetParent(go.transform, false);
             labelGo.transform.localPosition =
                 new Vector3(0f, 1.1f + boxH * 0.5f, 0.09f);
+            // v28 TextMesh 可讀面朝 local -Z，招牌面朝道路（+Z）須轉 180°，
+            // 否則駕駛看到鏡像店名（同站牌修正）。
+            labelGo.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
             var mesh = labelGo.AddComponent<TextMesh>();
             mesh.text = string.Join("\n", display.ToCharArray());
             mesh.font = SimMaterials.UiFont;
@@ -146,7 +149,7 @@ namespace KaohsiungSim.MapStreaming
             mesh.color = Color.white;
             var renderer = labelGo.GetComponent<MeshRenderer>();
             if (renderer != null && mesh.font != null)
-                renderer.sharedMaterial = mesh.font.material;
+                renderer.sharedMaterial = SimMaterials.TextMaterial; // v29 深度測試，防穿透
 
             // v13 橫式招牌板（台灣店面常見：直式燈箱 + 橫式壓克力招牌並存）
             float boardW = 0.7f + display.Length * 0.52f;
@@ -162,6 +165,7 @@ namespace KaohsiungSim.MapStreaming
             boardLabelGo.transform.SetParent(go.transform, false);
             boardLabelGo.transform.localPosition =
                 new Vector3(boardW * 0.28f, 1.35f + boxH, -0.02f);
+            boardLabelGo.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
             var boardMesh = boardLabelGo.AddComponent<TextMesh>();
             boardMesh.text = display;
             boardMesh.font = SimMaterials.UiFont;
@@ -172,7 +176,7 @@ namespace KaohsiungSim.MapStreaming
             boardMesh.color = Color.white;
             var boardRenderer = boardLabelGo.GetComponent<MeshRenderer>();
             if (boardRenderer != null && boardMesh.font != null)
-                boardRenderer.sharedMaterial = boardMesh.font.material;
+                boardRenderer.sharedMaterial = SimMaterials.TextMaterial; // v29 深度測試，防穿透
         }
 
         static void DestroyCollider(GameObject go)

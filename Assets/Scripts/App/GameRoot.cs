@@ -137,13 +137,83 @@ namespace KaohsiungSim.App
             StartRoute("bus_83", "outbound");
             yield return new WaitForSeconds(5f);
             Debug.Log("[SelfTest] driving state=" + state + " tiles=" + map.LoadedTileCount);
+            // v25 車頂稽核：列出車輛上方啟用中的渲染器與文字，定位車頂雜訊圖案來源
+            if (vehicleGo != null)
+            {
+                Vector3 vp = vehicleGo.transform.position;
+                foreach (Renderer r in FindObjectsByType<Renderer>(
+                             FindObjectsSortMode.None))
+                {
+                    if (!r.enabled || !r.gameObject.activeInHierarchy) continue;
+                    Vector3 c = r.bounds.center;
+                    float dx = c.x - vp.x, dz = c.z - vp.z;
+                    if (dx * dx + dz * dz > 64f) continue;
+                    if (c.y < vp.y + 2.4f || c.y > vp.y + 7f) continue;
+                    string path = r.gameObject.name;
+                    Transform t = r.transform.parent;
+                    while (t != null) { path = t.name + "/" + path; t = t.parent; }
+                    var tm = r.GetComponent<TextMesh>();
+                    Debug.Log("[RoofAudit] " + path
+                        + " center=" + c.ToString("F2")
+                        + " size=" + r.bounds.size.ToString("F2")
+                        + (tm != null ? " text='" + tm.text + "' color=" + tm.color : ""));
+                }
+                // 螢幕中央附近的 UI Graphic（查中央 X 圖案來源）
+                foreach (UnityEngine.UI.Graphic g in
+                         FindObjectsByType<UnityEngine.UI.Graphic>(
+                             FindObjectsSortMode.None))
+                {
+                    if (!g.gameObject.activeInHierarchy || !g.enabled) continue;
+                    var rt = g.rectTransform;
+                    Vector3[] corners = new Vector3[4];
+                    rt.GetWorldCorners(corners);
+                    Vector3 c = (corners[0] + corners[2]) * 0.5f;
+                    if (Mathf.Abs(c.x - Screen.width * 0.5f) > 80f
+                        || Mathf.Abs(c.y - Screen.height * 0.5f) > 80f)
+                        continue;
+                    string path = g.gameObject.name;
+                    Transform t = g.transform.parent;
+                    while (t != null) { path = t.name + "/" + path; t = t.parent; }
+                    var txt = g as UnityEngine.UI.Text;
+                    var img = g as UnityEngine.UI.Image;
+                    Debug.Log("[UiAudit] " + path + " type=" + g.GetType().Name
+                        + " center=" + c.ToString("F0")
+                        + " size=" + rt.rect.size.ToString("F0")
+                        + " color=" + g.color
+                        + (txt != null ? " text='" + txt.text + "'" : "")
+                        + (img != null ? " sprite="
+                            + (img.sprite != null ? img.sprite.name : "null") : ""));
+                }
+                // 沿太陽光反方向找可能在車頂投下陰影的渲染器（X 圖案定位）
+                Vector3 roofPoint = vehicleGo.transform.TransformPoint(
+                    new Vector3(0f, 3.1f, 1.4f));
+                Vector3 sunDir = Quaternion.Euler(52f, -38f, 0f) * Vector3.forward;
+                var ray = new Ray(roofPoint, -sunDir);
+                foreach (Renderer r in FindObjectsByType<Renderer>(
+                             FindObjectsSortMode.None))
+                {
+                    if (!r.enabled || !r.gameObject.activeInHierarchy) continue;
+                    if (r.shadowCastingMode ==
+                        UnityEngine.Rendering.ShadowCastingMode.Off) continue;
+                    float dist;
+                    if (!r.bounds.IntersectRay(ray, out dist) || dist > 60f)
+                        continue;
+                    string path = r.gameObject.name;
+                    Transform t = r.transform.parent;
+                    while (t != null) { path = t.name + "/" + path; t = t.parent; }
+                    Debug.Log("[RoofShadowCaster] " + path
+                        + " dist=" + dist.ToString("F2")
+                        + " center=" + r.bounds.center.ToString("F2")
+                        + " size=" + r.bounds.size.ToString("F2"));
+                }
+            }
             System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "driving.ready"), "1");
             yield return new WaitForSeconds(2f);
-            cameraRig.SetMode(CameraRig.Mode.Driver);
-            Debug.Log("[SelfTest] interior driver view");
+            // v30 預設第一人稱：driving 截圖即駕駛艙視角，interior 同視角
+            // 再確認；捷運亦維持第一人稱駕駛室（不切追蹤）。
+            Debug.Log("[SelfTest] interior driver view mode=" + cameraRig.CurrentMode);
             System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "interior.ready"), "1");
             yield return new WaitForSeconds(2f);
-            cameraRig.SetMode(CameraRig.Mode.Chase);
             // 紅線自測：切換捷運（小港地下站出發）、觸發真人廣播載入
             StartRoute("mrt_red", "south_to_north");
             yield return new WaitForSeconds(4f);
@@ -366,7 +436,9 @@ namespace KaohsiungSim.App
             vehicle.DoorsFullyClosed += OnDoorsFullyClosed;
 
             cameraRig.SetVehicle(vehicle);
-            cameraRig.SetMode(CameraRig.Mode.Chase);
+            // v30 使用者指示：每趟勤務預設第一人稱駕駛視角，
+            // 追蹤視角由 HUD「視角」按鈕切換。
+            cameraRig.SetMode(CameraRig.Mode.Driver);
             map.SetFocus(vehicleGo.transform);
             map.Refresh(true);
             menu.Hide();

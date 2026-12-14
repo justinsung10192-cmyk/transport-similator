@@ -49,8 +49,8 @@ namespace KaohsiungSim.Routes
             var merged = new Dictionary<string, MergedBucket>
             {
                 { "shelter_frame", new MergedBucket { Material = SimMaterials.Get(new Color(0.28f, 0.36f, 0.34f), false, 0.4f), CastShadow = true } },
-                { "shelter_roof", new MergedBucket { Material = SimMaterials.Get(new Color(0.62f, 0.70f, 0.68f), false, 0.35f), CastShadow = true } },
-                { "shelter_glass", new MergedBucket { Material = SimMaterials.Get(new Color(0.50f, 0.64f, 0.70f), false, 0.7f) } },
+                { "shelter_roof", new MergedBucket { Material = SimMaterials.Get(new Color(0.30f, 0.42f, 0.40f), false, 0.35f), CastShadow = true } },
+                { "shelter_glass", new MergedBucket { Material = SimMaterials.Get(new Color(0.30f, 0.44f, 0.52f), false, 0.7f) } },
                 { "shelter_bench", new MergedBucket { Material = SimMaterials.Get(new Color(0.55f, 0.40f, 0.27f)) } },
                 { "shelter_panel", new MergedBucket { Material = boardMat } },
                 { "shelter_stripe", new MergedBucket { Material = poleMat } },
@@ -84,7 +84,9 @@ namespace KaohsiungSim.Routes
                 board.name = "Board";
                 board.transform.SetParent(sign.transform, false);
                 board.transform.localPosition = new Vector3(0f, poleHeight - boardH * 0.5f, 0f);
-                board.transform.localScale = new Vector3(boardW, boardH, 0.06f);
+                // v29 牌面加厚為不透光實體背板（0.06→0.14m），正反面各貼
+                // 標籤且互不穿透（v28 薄牌雙面標籤重疊成亂碼）
+                board.transform.localScale = new Vector3(boardW, boardH, 0.14f);
                 DestroyCollider(board);
                 board.GetComponent<MeshRenderer>().sharedMaterial = boardMat;
 
@@ -93,18 +95,39 @@ namespace KaohsiungSim.Routes
                 stripe.name = "Stripe";
                 stripe.transform.SetParent(sign.transform, false);
                 stripe.transform.localPosition =
-                    new Vector3(0f, poleHeight - 0.12f, 0.035f);
+                    new Vector3(0f, poleHeight - 0.12f, 0.075f);
                 stripe.transform.localScale = new Vector3(boardW, 0.2f, 0.02f);
                 DestroyCollider(stripe);
                 stripe.GetComponent<MeshRenderer>().sharedMaterial = poleMat;
 
+                // v28 背面色帶；v29 背面補站名（見下方雙面標籤）
+                var stripeBack = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                stripeBack.name = "StripeBack";
+                stripeBack.transform.SetParent(sign.transform, false);
+                stripeBack.transform.localPosition =
+                    new Vector3(0f, poleHeight - 0.12f, -0.075f);
+                stripeBack.transform.localScale = new Vector3(boardW, 0.2f, 0.02f);
+                DestroyCollider(stripeBack);
+                stripeBack.GetComponent<MeshRenderer>().sharedMaterial = poleMat;
+                // TextMesh 可讀面為 local -z（v28 截圖實證）：正面（+z 面）
+                // 標籤轉 180° 朝 +z 可讀；背面（-z 面）標籤不旋轉朝 -z
+                // 可讀。v29 牌厚 0.14m、標籤離牌心 ±0.095m（牌面外 0.025m），
+                // 不透光背板隔開兩面，不再穿透重疊。
                 AddLabel(sign.transform, stop.DisplayName,
-                    new Vector3(0f, poleHeight - boardH * 0.55f, 0.05f),
-                    isMetro ? 0.42f : 0.30f, new Color(0.08f, 0.08f, 0.10f));
+                    new Vector3(0f, poleHeight - boardH * 0.55f, 0.095f),
+                    isMetro ? 0.42f : 0.30f, new Color(0.08f, 0.08f, 0.10f), 180f);
+                AddLabel(sign.transform, stop.DisplayName,
+                    new Vector3(0f, poleHeight - boardH * 0.55f, -0.095f),
+                    isMetro ? 0.42f : 0.30f, new Color(0.08f, 0.08f, 0.10f), 0f);
                 if (!string.IsNullOrEmpty(stop.NameEn))
+                {
                     AddLabel(sign.transform, stop.NameEn,
-                        new Vector3(0f, poleHeight - boardH * 0.85f, 0.05f),
-                        0.14f, new Color(0.35f, 0.35f, 0.38f));
+                        new Vector3(0f, poleHeight - boardH * 0.85f, 0.095f),
+                        0.14f, new Color(0.35f, 0.35f, 0.38f), 180f);
+                    AddLabel(sign.transform, stop.NameEn,
+                        new Vector3(0f, poleHeight - boardH * 0.85f, -0.095f),
+                        0.14f, new Color(0.35f, 0.35f, 0.38f), 0f);
+                }
 
                 // 合併幾何用世界座標：yaw 與站牌朝向一致
                 // （站牌 local +x 朝路面、-x 路側後方、z 沿路向，見類別註解）
@@ -162,34 +185,47 @@ namespace KaohsiungSim.Routes
             bool full = (stop.Seq * 37 + 11) % 100 < 65;
             if (full)
             {
+                // v28 亭體整體後移 0.5m（前緣離站牌座標 0.4m），不再侵入
+                // 路面/遮擋駕駛視野右下按鈕區；屋頂下加縱橫樑消除浮板感。
                 float zc = 3.6f; // 亭中心沿路向錯開，避免遮擋站牌牌面
                 foreach (float dz in new[] { -2.6f, 2.6f })
                 {
                     MergedBox(merged, "shelter_frame", origin, yaw,
-                        new Vector3(-2.15f, 1.25f, zc + dz), new Vector3(0.12f, 2.5f, 0.12f));
+                        new Vector3(-2.65f, 1.25f, zc + dz), new Vector3(0.12f, 2.5f, 0.12f));
                     MergedBox(merged, "shelter_frame", origin, yaw,
-                        new Vector3(-0.15f, 1.25f, zc + dz), new Vector3(0.12f, 2.5f, 0.12f));
+                        new Vector3(-0.65f, 1.25f, zc + dz), new Vector3(0.12f, 2.5f, 0.12f));
                     MergedBox(merged, "shelter_frame", origin, yaw,
-                        new Vector3(-1.75f, 0.28f, zc + dz * 0.7f), new Vector3(0.42f, 0.56f, 0.10f));
+                        new Vector3(-2.25f, 0.28f, zc + dz * 0.7f), new Vector3(0.42f, 0.56f, 0.10f));
+                    // 屋頂橫樑（連接前後柱）
+                    MergedBox(merged, "shelter_frame", origin, yaw,
+                        new Vector3(-1.65f, 2.48f, zc + dz), new Vector3(2.15f, 0.14f, 0.10f));
                 }
+                // 屋頂縱樑（前後各一，沿亭長）
+                foreach (float bx in new[] { -2.65f, -0.65f })
+                    MergedBox(merged, "shelter_frame", origin, yaw,
+                        new Vector3(bx, 2.48f, zc), new Vector3(0.10f, 0.14f, 5.6f));
                 MergedBox(merged, "shelter_roof", origin, yaw,
-                    new Vector3(-1.15f, 2.62f, zc), new Vector3(2.7f, 0.14f, 6.0f));
+                    new Vector3(-1.65f, 2.62f, zc), new Vector3(2.5f, 0.14f, 5.8f));
                 MergedBox(merged, "shelter_stripe", origin, yaw,
-                    new Vector3(0.16f, 2.48f, zc), new Vector3(0.08f, 0.28f, 6.0f));
+                    new Vector3(-0.36f, 2.48f, zc), new Vector3(0.08f, 0.28f, 5.8f));
                 MergedBox(merged, "shelter_glass", origin, yaw,
-                    new Vector3(-2.15f, 1.35f, zc), new Vector3(0.06f, 1.7f, 5.2f));
+                    new Vector3(-2.65f, 1.35f, zc), new Vector3(0.06f, 1.7f, 5.2f));
                 MergedBox(merged, "shelter_glass", origin, yaw,
-                    new Vector3(-1.15f, 1.35f, zc - 2.6f), new Vector3(2.0f, 1.7f, 0.06f));
+                    new Vector3(-1.65f, 1.35f, zc - 2.6f), new Vector3(2.0f, 1.7f, 0.06f));
+                // 玻璃背板上下框條，讓背板讀感成立
+                foreach (float gy in new[] { 0.55f, 2.15f })
+                    MergedBox(merged, "shelter_frame", origin, yaw,
+                        new Vector3(-2.65f, gy, zc), new Vector3(0.09f, 0.09f, 5.2f));
                 MergedBox(merged, "shelter_bench", origin, yaw,
-                    new Vector3(-1.75f, 0.58f, zc), new Vector3(0.5f, 0.09f, 4.4f));
+                    new Vector3(-2.25f, 0.58f, zc), new Vector3(0.5f, 0.09f, 4.4f));
                 MergedBox(merged, "shelter_bench", origin, yaw,
-                    new Vector3(-2.02f, 0.95f, zc), new Vector3(0.08f, 0.45f, 4.4f));
+                    new Vector3(-2.52f, 0.95f, zc), new Vector3(0.08f, 0.45f, 4.4f));
                 // 資訊牌（亭端、朝路面）
                 MergedBox(merged, "shelter_panel", origin, yaw,
-                    new Vector3(-0.55f, 1.45f, zc + 2.95f), new Vector3(0.08f, 1.5f, 1.1f));
+                    new Vector3(-1.05f, 1.45f, zc + 2.95f), new Vector3(0.08f, 1.5f, 1.1f));
                 MergedBox(merged, "shelter_stripe", origin, yaw,
-                    new Vector3(-0.49f, 2.05f, zc + 2.95f), new Vector3(0.04f, 0.3f, 1.1f));
-                AddBin(merged, origin, yaw, new Vector3(-0.4f, 0f, zc + 3.4f));
+                    new Vector3(-0.99f, 2.05f, zc + 2.95f), new Vector3(0.04f, 0.3f, 1.1f));
+                AddBin(merged, origin, yaw, new Vector3(-0.85f, 0f, zc + 3.4f));
             }
             else
             {
@@ -197,15 +233,19 @@ namespace KaohsiungSim.Routes
                 foreach (float dz in new[] { -1.4f, 1.4f })
                 {
                     MergedBox(merged, "shelter_frame", origin, yaw,
-                        new Vector3(-1.5f, 1.22f, zc + dz), new Vector3(0.11f, 2.45f, 0.11f));
+                        new Vector3(-1.9f, 1.22f, zc + dz), new Vector3(0.11f, 2.45f, 0.11f));
                     MergedBox(merged, "shelter_frame", origin, yaw,
-                        new Vector3(-1.25f, 0.28f, zc + dz * 0.75f), new Vector3(0.4f, 0.56f, 0.1f));
+                        new Vector3(-1.65f, 0.28f, zc + dz * 0.75f), new Vector3(0.4f, 0.56f, 0.1f));
+                    MergedBox(merged, "shelter_frame", origin, yaw,
+                        new Vector3(-1.25f, 2.36f, zc + dz), new Vector3(1.45f, 0.12f, 0.09f));
                 }
                 MergedBox(merged, "shelter_roof", origin, yaw,
-                    new Vector3(-0.85f, 2.5f, zc), new Vector3(1.7f, 0.12f, 3.4f));
+                    new Vector3(-1.25f, 2.5f, zc), new Vector3(1.7f, 0.12f, 3.4f));
+                MergedBox(merged, "shelter_stripe", origin, yaw,
+                    new Vector3(-0.36f, 2.38f, zc), new Vector3(0.07f, 0.24f, 3.4f));
                 MergedBox(merged, "shelter_bench", origin, yaw,
-                    new Vector3(-1.25f, 0.58f, zc), new Vector3(0.45f, 0.09f, 2.6f));
-                AddBin(merged, origin, yaw, new Vector3(-0.35f, 0f, zc + 2.1f));
+                    new Vector3(-1.65f, 0.58f, zc), new Vector3(0.45f, 0.09f, 2.6f));
+                AddBin(merged, origin, yaw, new Vector3(-0.75f, 0f, zc + 2.1f));
             }
         }
 
@@ -272,6 +312,10 @@ namespace KaohsiungSim.Routes
                     AddBox(sign, new Vector3(edgeX, 1.55f, k * 7.5f),
                         new Vector3(0.12f, 1.25f, 5.6f), screenMat);
                 }
+                // 月台邊白線（警戒黃線外側）
+                float whiteX = side > 0 ? side - 1.55f : side + 1.55f;
+                AddBox(sign, new Vector3(whiteX, 0.92f, 0f),
+                    new Vector3(0.12f, 0.04f, 70f), boardMatWhite());
                 // 雨棚/天花 + 柱列
                 AddBox(sign, new Vector3(side, 5.6f, 0f),
                     new Vector3(3.8f, 0.25f, 72f), canopyMat);
@@ -291,19 +335,36 @@ namespace KaohsiungSim.Routes
                     AddBox(sign, new Vector3(side + (side > 0 ? 2.1f : -2.1f), 2.8f, 0f),
                         new Vector3(0.3f, 5.6f, 72f),
                         SimMaterials.Get(new Color(0.38f, 0.40f, 0.44f)));
+                    // v28 地下站牆面紅線色帶＋月台上方燈列，破除整片暗牆
+                    float wallFaceX = side + (side > 0 ? 1.92f : -1.92f);
+                    AddBox(sign, new Vector3(wallFaceX, 3.55f, 0f),
+                        new Vector3(0.06f, 0.38f, 72f), redMat);
+                    for (int k = -4; k <= 4; k++)
+                        AddBox(sign, new Vector3(side, 5.42f, k * 8f),
+                            new Vector3(1.1f, 0.07f, 2.6f),
+                            SimMaterials.Get(new Color(0.95f, 0.94f, 0.86f), true));
                 }
             }
-            // 懸掛站名牌（紅底白字，月台上方）
+            // 懸掛站名牌（紅底白字，月台上方，字面朝軌道側）
             AddBox(sign, new Vector3(4.8f, 4.3f, 0f),
                 new Vector3(0.15f, 0.9f, 7f), redMat);
             AddLabel(sign, stop.DisplayName, new Vector3(4.68f, 4.3f, 0f),
-                0.55f, Color.white, -90f);
+                0.55f, Color.white, 90f);
+            // 懸掛吊桿
+            foreach (float hz in new[] { -2.8f, 2.8f })
+                AddBox(sign, new Vector3(4.8f, 5.1f, hz),
+                    new Vector3(0.06f, 0.75f, 0.06f), pillarMat);
             // 出入口小亭（地面層示意）
             AddBox(sign, new Vector3(9.5f, 1.6f, 10f),
                 new Vector3(3.4f, 3.2f, 5f),
                 SimMaterials.Get(new Color(0.70f, 0.72f, 0.74f)));
             AddBox(sign, new Vector3(9.5f, 3.35f, 10f),
                 new Vector3(3.8f, 0.3f, 5.4f), redMat);
+        }
+
+        static Material boardMatWhite()
+        {
+            return SimMaterials.Get(new Color(0.92f, 0.92f, 0.90f));
         }
 
         static bool IsUnderground(string code)
@@ -344,7 +405,7 @@ namespace KaohsiungSim.Routes
             mesh.color = color;
             var renderer = go.GetComponent<MeshRenderer>();
             if (renderer != null && mesh.font != null)
-                renderer.sharedMaterial = mesh.font.material;
+                renderer.sharedMaterial = SimMaterials.TextMaterial; // v29 深度測試，防穿透
         }
 
         static void DestroyCollider(GameObject go)

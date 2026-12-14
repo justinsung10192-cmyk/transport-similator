@@ -37,8 +37,11 @@ namespace KaohsiungSim.Vehicles
 
         public override void GetDriverView(out Vector3 pos, out Quaternion rot)
         {
-            pos = transform.TransformPoint(new Vector3(-0.72f, 2.08f, 4.05f));
-            rot = transform.rotation * Quaternion.Euler(4f, 0f, 0f);
+            // v30 第一人稱眼位下修：舊眼位 2.08m 太高，儀表/方向盤
+            // 幾乎在畫面外；1.78m 坐姿眼高 + 微俯 6°，儀表盤與
+            // 方向盤入鏡下緣、路況仍佔主要畫面。
+            pos = transform.TransformPoint(new Vector3(-0.72f, 1.86f, 3.85f));
+            rot = transform.rotation * Quaternion.Euler(6f, 0f, 0f);
         }
         public override void SetDriverView(bool driver)
         { if (model != null) model.SetDriverView(driver); }

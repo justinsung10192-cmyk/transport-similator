@@ -19,7 +19,9 @@ namespace KaohsiungSim.Vehicles
         public void Initialize(Camera cam)
         {
             Camera = cam;
-            CurrentMode = Mode.Chase;
+            // v30 使用者指示：遊戲預設第一人稱（駕駛艙/駕駛室），
+            // 追蹤視角保留可切換但非預設。
+            CurrentMode = Mode.Driver;
         }
 
         public void SetVehicle(VehicleController v)

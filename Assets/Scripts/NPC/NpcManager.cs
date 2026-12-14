@@ -59,7 +59,10 @@ namespace KaohsiungSim.NPC
             riderBubble.color = new Color(1f, 0.95f, 0.75f);
             var renderer = riderBubbleGo.GetComponent<MeshRenderer>();
             if (renderer != null && riderBubble.font != null)
-                renderer.sharedMaterial = riderBubble.font.material;
+                renderer.sharedMaterial = SimMaterials.TextMaterial; // v30 深度測試，氣泡不穿牆
+            if (renderer != null)
+                renderer.shadowCastingMode =
+                    UnityEngine.Rendering.ShadowCastingMode.Off;
             riderBubbleGo.SetActive(false);
         }
 

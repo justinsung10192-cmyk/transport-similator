@@ -207,6 +207,29 @@ namespace KaohsiungSim.Vehicles
             // 駕駛儀表（第一人稱視角可見，避免空無一物）
             Box(root, "Dashboard", new Vector3(-0.4f, 1.45f, 5.05f), new Vector3(1.9f, 0.35f, 0.6f), trim);
 
+            // v25 車頭路線牌黑底框（原文字直接浮在橘色車身上，辨識度差）
+            Box(root, "FrontSignBox", new Vector3(0f, 2.78f, 5.52f),
+                new Vector3(1.15f, 0.34f, 0.05f), new Color(0.08f, 0.08f, 0.10f));
+            // v25 右側路線牌文字（SideSign 黑框原無文字；朝 +X 可讀）
+            var sideSignGo = new GameObject("SideRouteSign");
+            sideSignGo.transform.SetParent(root, false);
+            sideSignGo.transform.localPosition = new Vector3(1.32f, 2.62f, 3.4f);
+            sideSignGo.transform.localRotation = Quaternion.Euler(0f, -90f, 0f);
+            var sideSign = sideSignGo.AddComponent<TextMesh>();
+            sideSign.text = routeLabel;
+            sideSign.font = SimMaterials.UiFont;
+            sideSign.fontSize = 64;
+            sideSign.characterSize = 0.045f;
+            sideSign.anchor = TextAnchor.MiddleCenter;
+            sideSign.alignment = TextAlignment.Center;
+            sideSign.color = new Color(1f, 0.85f, 0.2f);
+            var sideSignRenderer = sideSignGo.GetComponent<MeshRenderer>();
+            if (sideSignRenderer != null && sideSign.font != null)
+                sideSignRenderer.sharedMaterial = SimMaterials.TextMaterial; // v30 深度測試，防穿透車體
+            if (sideSignRenderer != null)
+                sideSignRenderer.shadowCastingMode =
+                    UnityEngine.Rendering.ShadowCastingMode.Off;
+
             // 路線牌
             var signGo = new GameObject("RouteSign");
             signGo.transform.SetParent(root, false);
@@ -223,7 +246,7 @@ namespace KaohsiungSim.Vehicles
             sign.color = new Color(1f, 0.85f, 0.2f);
             var signRenderer = signGo.GetComponent<MeshRenderer>();
             if (signRenderer != null && sign.font != null)
-                signRenderer.sharedMaterial = sign.font.material;
+                signRenderer.sharedMaterial = SimMaterials.TextMaterial; // v30 深度測試
             // v24 文字牌不投影（避免字形陰影落到車頂形成雜訊圖案）
             if (signRenderer != null)
                 signRenderer.shadowCastingMode =
@@ -243,7 +266,7 @@ namespace KaohsiungSim.Vehicles
             rearSign.color = new Color(1f, 0.85f, 0.2f);
             var rearSignRenderer = rearSignGo.GetComponent<MeshRenderer>();
             if (rearSignRenderer != null && rearSign.font != null)
-                rearSignRenderer.sharedMaterial = rearSign.font.material;
+                rearSignRenderer.sharedMaterial = SimMaterials.TextMaterial; // v30 深度測試
             if (rearSignRenderer != null)
                 rearSignRenderer.shadowCastingMode =
                     UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -294,26 +317,70 @@ namespace KaohsiungSim.Vehicles
             var interior = new GameObject("Interior");
             interior.transform.SetParent(root, false);
             model.interior = interior;
-            Box(interior.transform, "Dash", new Vector3(0f, 1.00f, 5.20f),
-                new Vector3(2.35f, 0.28f, 0.45f), trim);
-            Box(interior.transform, "Cluster", new Vector3(-0.72f, 1.32f, 5.05f),
-                new Vector3(0.55f, 0.24f, 0.08f), new Color(0.08f, 0.12f, 0.16f));
-            var wheelGo = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            wheelGo.name = "SteeringWheel";
+            // v31 駕駛艙淨空：儀表台降低縮小，不擋近距離路面
+            Box(interior.transform, "Dash", new Vector3(0f, 0.88f, 5.25f),
+                new Vector3(2.35f, 0.20f, 0.38f), trim);
+            Box(interior.transform, "Cluster", new Vector3(-0.72f, 1.14f, 5.12f),
+                new Vector3(0.50f, 0.18f, 0.06f), new Color(0.08f, 0.12f, 0.16f));
+            // v31 方向盤改環形輪圈（分段近似）＋輻條＋中央輪轂：
+            // 駕駛可透過輪圈看到儀表/路面，不再是實心黑圓盤。
+            var wheelGo = new GameObject("SteeringWheel");
             wheelGo.transform.SetParent(interior.transform, false);
-            wheelGo.transform.localPosition = new Vector3(-0.72f, 1.42f, 4.70f);
-            wheelGo.transform.localScale = new Vector3(0.52f, 0.05f, 0.52f);
+            wheelGo.transform.localPosition = new Vector3(-0.72f, 1.20f, 4.92f);
             wheelGo.transform.localRotation = Quaternion.Euler(68f, 0f, 0f);
-            DestroyCollider(wheelGo);
-            wheelGo.GetComponent<MeshRenderer>().sharedMaterial = SimMaterials.Get(trim);
+            const int rimSegs = 20;
+            const float rimR = 0.21f;
+            for (int i = 0; i < rimSegs; i++)
+            {
+                float a = i * Mathf.PI * 2f / rimSegs;
+                GameObject seg = Box(wheelGo.transform, "WheelRim" + i,
+                    new Vector3(Mathf.Cos(a) * rimR, Mathf.Sin(a) * rimR, 0f),
+                    new Vector3(0.075f, 0.035f, 0.035f), trim);
+                seg.transform.localRotation =
+                    Quaternion.Euler(0f, 0f, a * Mathf.Rad2Deg + 90f);
+            }
+            foreach (float spokeDeg in new[] { 90f, 210f, 330f })
+            {
+                float a = spokeDeg * Mathf.Deg2Rad;
+                GameObject spoke = Box(wheelGo.transform, "WheelSpoke",
+                    new Vector3(Mathf.Cos(a) * rimR * 0.5f,
+                                Mathf.Sin(a) * rimR * 0.5f, 0f),
+                    new Vector3(rimR, 0.045f, 0.03f), trim);
+                spoke.transform.localRotation =
+                    Quaternion.Euler(0f, 0f, spokeDeg);
+            }
+            var hubGo = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            hubGo.name = "WheelHub";
+            hubGo.transform.SetParent(wheelGo.transform, false);
+            hubGo.transform.localScale = new Vector3(0.13f, 0.03f, 0.13f);
+            hubGo.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            DestroyCollider(hubGo);
+            hubGo.GetComponent<MeshRenderer>().sharedMaterial =
+                SimMaterials.Get(trim);
             Box(interior.transform, "FareReader", new Vector3(0.95f, 1.45f, 4.55f),
                 new Vector3(0.34f, 0.55f, 0.22f), new Color(0.16f, 0.42f, 0.62f));
             Box(interior.transform, "FareScreen", new Vector3(0.95f, 1.68f, 4.42f),
                 new Vector3(0.28f, 0.20f, 0.04f), new Color(0.55f, 0.90f, 0.95f));
-            Box(interior.transform, "LedSign", new Vector3(0.35f, 2.72f, 5.25f),
-                new Vector3(1.3f, 0.24f, 0.08f), new Color(0.06f, 0.06f, 0.08f));
-            Box(interior.transform, "RearMirror", new Vector3(-0.15f, 2.55f, 5.10f),
-                new Vector3(0.60f, 0.18f, 0.05f), new Color(0.55f, 0.65f, 0.72f));
+            // v31：LED 牌與車內後視鏡上移縮小，離開路況視野中央
+            Box(interior.transform, "LedSign", new Vector3(0.35f, 2.84f, 5.30f),
+                new Vector3(1.1f, 0.18f, 0.06f), new Color(0.06f, 0.06f, 0.08f));
+            Box(interior.transform, "RearMirror", new Vector3(-0.20f, 2.68f, 5.15f),
+                new Vector3(0.42f, 0.12f, 0.04f), new Color(0.55f, 0.65f, 0.72f));
+            // v31 駕駛艙淨空（路況優先硬規格）：v30 A 柱在眼位偏左下
+            // 落於畫面中左粗柱擋路、左後照鏡為巨大灰箱擋左上。
+            // A 柱移至車身邊緣靠眼位側窗前緣（畫面邊緣窄柱）、大幅變細；
+            // 後照鏡縮小移至擋風玻璃兩側邊緣（鏡面靜態反光色，
+            // 非即時反射影像，誠實近似）。
+            Box(interior.transform, "PillarL", new Vector3(-1.38f, 2.00f, 4.50f),
+                new Vector3(0.018f, 1.55f, 0.018f), trim);
+            Box(interior.transform, "PillarR", new Vector3(1.38f, 2.00f, 4.50f),
+                new Vector3(0.018f, 1.55f, 0.018f), trim);
+            Box(interior.transform, "WindshieldTop", new Vector3(0f, 2.92f, 5.20f),
+                new Vector3(2.50f, 0.08f, 0.08f), trim);
+            Box(interior.transform, "SideMirrorL", new Vector3(-1.58f, 2.18f, 4.88f),
+                new Vector3(0.04f, 0.30f, 0.15f), new Color(0.60f, 0.70f, 0.78f));
+            Box(interior.transform, "SideMirrorR", new Vector3(1.58f, 2.18f, 4.88f),
+                new Vector3(0.04f, 0.30f, 0.15f), new Color(0.60f, 0.70f, 0.78f));
             Box(interior.transform, "Floor", new Vector3(0f, 0.72f, 0f),
                 new Vector3(2.35f, 0.08f, 10.6f), new Color(0.30f, 0.32f, 0.34f));
             Box(interior.transform, "Ceiling", new Vector3(0f, 2.82f, -1.2f),
@@ -338,7 +405,7 @@ namespace KaohsiungSim.Vehicles
             // v13 車內 LED 動態文字（駕駛艙內，下一站資訊）
             var ledGo = new GameObject("LedText");
             ledGo.transform.SetParent(interior.transform, false);
-            ledGo.transform.localPosition = new Vector3(0.35f, 2.66f, 5.20f);
+            ledGo.transform.localPosition = new Vector3(0.35f, 2.80f, 5.25f); // v31 上移離開視野中央
             var led = ledGo.AddComponent<TextMesh>();
             led.text = "歡迎搭乘";
             led.font = SimMaterials.UiFont;
@@ -349,7 +416,10 @@ namespace KaohsiungSim.Vehicles
             led.color = new Color(1f, 0.55f, 0.15f);
             var ledRenderer = ledGo.GetComponent<MeshRenderer>();
             if (ledRenderer != null && led.font != null)
-                ledRenderer.sharedMaterial = led.font.material;
+                ledRenderer.sharedMaterial = SimMaterials.TextMaterial; // v30 深度測試
+            if (ledRenderer != null)
+                ledRenderer.shadowCastingMode =
+                    UnityEngine.Rendering.ShadowCastingMode.Off;
             model.ledText = led;
             // 車殼渲染器收集（駕駛視角隱藏，含窗帶/車體，避免相機在實心盒內）
             foreach (Renderer r in root.GetComponentsInChildren<Renderer>(true))
@@ -379,26 +449,31 @@ namespace KaohsiungSim.Vehicles
             interior.transform.SetParent(root, false);
             model.interior = interior;
             var trim = new Color(0.25f, 0.25f, 0.27f);
-            Box(interior.transform, "Console", new Vector3(0f, 1.45f, 8.9f),
-                new Vector3(2.5f, 0.55f, 0.8f), trim);
-            Box(interior.transform, "SpeedScreen", new Vector3(-0.6f, 1.85f, 8.75f),
-                new Vector3(0.7f, 0.45f, 0.06f), new Color(0.10f, 0.30f, 0.22f));
-            Box(interior.transform, "AtpLamp", new Vector3(0.55f, 1.85f, 8.75f),
-                new Vector3(0.45f, 0.30f, 0.06f), new Color(0.95f, 0.75f, 0.15f));
+            // v31 駕駛室淨空：v30 螢幕/燈號浮在視線高度（綠/棕漂浮箱
+            // 擋隧道）。主控台降低，螢幕/燈號縮小貼主控台上緣下方，
+            // 只入鏡下緣，前方隧道/軌道清晰。
+            Box(interior.transform, "Console", new Vector3(0f, 1.18f, 8.9f),
+                new Vector3(2.5f, 0.45f, 0.8f), trim);
+            Box(interior.transform, "SpeedScreen", new Vector3(-0.55f, 1.34f, 8.78f),
+                new Vector3(0.42f, 0.20f, 0.05f), new Color(0.10f, 0.30f, 0.22f));
+            Box(interior.transform, "AtpLamp", new Vector3(0.50f, 1.34f, 8.78f),
+                new Vector3(0.30f, 0.16f, 0.05f), new Color(0.95f, 0.75f, 0.15f));
             Box(interior.transform, "CabFloor", new Vector3(0f, 0.85f, 4f),
                 new Vector3(2.9f, 0.08f, 11f), new Color(0.35f, 0.36f, 0.38f));
             for (int row = 0; row < 4; row++)
             {
-                float z = 5.5f - row * 2.2f;
+                float z = 3.2f - row * 2.2f; // v30 後移避免第一人稱入鏡擋視線
                 Box(interior.transform, "BenchL" + row, new Vector3(-1.15f, 1.25f, z),
                     new Vector3(0.55f, 0.55f, 1.9f), new Color(0.20f, 0.45f, 0.65f));
                 Box(interior.transform, "BenchR" + row, new Vector3(1.15f, 1.25f, z),
                     new Vector3(0.55f, 0.55f, 1.9f), new Color(0.20f, 0.45f, 0.65f));
             }
             // v13 駕駛室 LED 動態文字（下一站/段位資訊）
+            // v31：移至駕駛眼位後方客室（z=4.0，眼位 z=7.55），
+            // 第一人稱不再與 HUD 頂欄橘字雙層重疊；資訊由 HUD 呈現。
             var mLedGo = new GameObject("CabLedText");
             mLedGo.transform.SetParent(interior.transform, false);
-            mLedGo.transform.localPosition = new Vector3(0f, 2.45f, 8.70f);
+            mLedGo.transform.localPosition = new Vector3(0f, 2.45f, 4.0f);
             var mLed = mLedGo.AddComponent<TextMesh>();
             mLed.text = "歡迎搭乘高雄捷運";
             mLed.font = SimMaterials.UiFont;
@@ -409,7 +484,10 @@ namespace KaohsiungSim.Vehicles
             mLed.color = new Color(1f, 0.55f, 0.15f);
             var mLedRenderer = mLedGo.GetComponent<MeshRenderer>();
             if (mLedRenderer != null && mLed.font != null)
-                mLedRenderer.sharedMaterial = mLed.font.material;
+                mLedRenderer.sharedMaterial = SimMaterials.TextMaterial; // v30 深度測試
+            if (mLedRenderer != null)
+                mLedRenderer.shadowCastingMode =
+                    UnityEngine.Rendering.ShadowCastingMode.Off;
             model.ledText = mLed;
             foreach (Renderer r in root.GetComponentsInChildren<Renderer>(true))
                 if (!r.transform.IsChildOf(interior.transform))
@@ -420,17 +498,27 @@ namespace KaohsiungSim.Vehicles
             shell.transform.SetParent(root, false);
             model.tunnelShell = shell;
             var wall = new Color(0.23f, 0.24f, 0.27f);
-            Box(shell.transform, "TunnelWallL", new Vector3(-5.6f, 2.6f, -25f),
-                new Vector3(0.4f, 7.5f, 170f), wall);
-            Box(shell.transform, "TunnelWallR", new Vector3(5.6f, 2.6f, -25f),
-                new Vector3(0.4f, 7.5f, 170f), wall);
-            Box(shell.transform, "TunnelCeil", new Vector3(0f, 6.4f, -25f),
-                new Vector3(11.6f, 0.4f, 170f), new Color(0.18f, 0.19f, 0.22f));
-            Box(shell.transform, "TunnelFloor", new Vector3(0f, -0.55f, -25f),
-                new Vector3(11.6f, 0.3f, 170f), new Color(0.16f, 0.16f, 0.18f));
-            for (int i = 0; i < 9; i++)
+            // v29 隧道殼延長至前後緣 z=±300 並加深色遮光端蓋：v28 前緣
+            // z=+220 仍見小日光破口（殼外天空）。端蓋隨列車移動、永遠在
+            // 300m 前方，讀感為隧道深處黑暗，徹底封閉日光；後蓋同理封
+            // 後方視角。殼體為直線近似，彎道處與實際隧道線形偏差為既有
+            // 近似（誠實標註，待實機彎道檢視）。
+            Box(shell.transform, "TunnelWallL", new Vector3(-5.6f, 2.6f, 0f),
+                new Vector3(0.4f, 7.5f, 600f), wall);
+            Box(shell.transform, "TunnelWallR", new Vector3(5.6f, 2.6f, 0f),
+                new Vector3(0.4f, 7.5f, 600f), wall);
+            Box(shell.transform, "TunnelCeil", new Vector3(0f, 6.4f, 0f),
+                new Vector3(11.6f, 0.4f, 600f), new Color(0.18f, 0.19f, 0.22f));
+            Box(shell.transform, "TunnelFloor", new Vector3(0f, -0.55f, 0f),
+                new Vector3(11.6f, 0.3f, 600f), new Color(0.16f, 0.16f, 0.18f));
+            var capDark = new Color(0.05f, 0.05f, 0.06f);
+            Box(shell.transform, "TunnelCapFront", new Vector3(0f, 2.6f, 299f),
+                new Vector3(11.6f, 7.5f, 0.4f), capDark);
+            Box(shell.transform, "TunnelCapBack", new Vector3(0f, 2.6f, -299f),
+                new Vector3(11.6f, 7.5f, 0.4f), capDark);
+            for (int i = 0; i < 50; i++)
             {
-                float z = 28f - i * 12f;
+                float z = 288f - i * 12f;
                 Box(shell.transform, "TunnelLight" + i, new Vector3(0f, 6.1f, z),
                     new Vector3(1.6f, 0.12f, 0.5f), new Color(0.95f, 0.95f, 0.85f));
             }
@@ -450,6 +538,23 @@ namespace KaohsiungSim.Vehicles
             Box(root, "WindowBand", new Vector3(0f, 2.55f, 0f), new Vector3(3.14f, 1.0f, 18.6f), glass);
             Box(root, "Stripe", new Vector3(0f, 1.35f, 0f), new Vector3(3.14f, 0.45f, 19.52f), red);
             Box(root, "Skirt", new Vector3(0f, 0.55f, 0f), new Vector3(2.9f, 0.7f, 19f), trim);
+            // v28 車頂：灰色頂板＋兩具冷氣機組（格柵），消除大白平面
+            // （高雄捷運第三軌供電、無集電弓，車頂以冷氣機組為主）
+            Box(root, "RoofPanel", new Vector3(0f, 3.53f, 0f),
+                new Vector3(2.7f, 0.12f, 18.8f), new Color(0.58f, 0.60f, 0.63f));
+            foreach (float az in new[] { -4.6f, 4.6f })
+            {
+                Box(root, "RoofAc", new Vector3(0f, 3.73f, az),
+                    new Vector3(1.9f, 0.30f, 4.4f), new Color(0.46f, 0.48f, 0.51f));
+                for (int i = 0; i < 5; i++)
+                    Box(root, "RoofAcSlat", new Vector3(0f, 3.89f, az - 1.6f + i * 0.8f),
+                        new Vector3(1.6f, 0.03f, 0.22f), trim);
+            }
+            // v28 窗帶立柱：把整條黑窗帶切成車窗節奏（兩側）
+            foreach (float sx in new[] { -1.58f, 1.58f })
+                for (int i = 0; i < 8; i++)
+                    Box(root, "WindowPillar", new Vector3(sx, 2.55f, -8.75f + i * 2.5f),
+                        new Vector3(0.05f, 1.0f, 0.20f), body);
             if (isHead)
             {
                 Box(root, "CabGlass", new Vector3(0f, 2.5f, 9.76f), new Vector3(2.7f, 1.2f, 0.06f), glass);
@@ -458,14 +563,35 @@ namespace KaohsiungSim.Vehicles
             // 轉向架
             Box(root, "BogieF", new Vector3(0f, 0.35f, 6.8f), new Vector3(2.2f, 0.7f, 3.2f), trim);
             Box(root, "BogieR", new Vector3(0f, 0.35f, -6.8f), new Vector3(2.2f, 0.7f, 3.2f), trim);
-            // 右側車門（月台側，滑開動畫）
+            // 車門：右側滑開動畫、左側靜態門板（v28 補齊，含門框與中縫）
             float[] doorZ = { -7.5f, -2.5f, 2.5f, 7.5f };
             foreach (float z in doorZ)
             {
+                Box(root, "DoorFrameR", new Vector3(1.56f, 1.7f, z),
+                    new Vector3(0.05f, 2.3f, 1.55f), trim);
                 GameObject door = Box(root, "Door", new Vector3(1.58f, 1.7f, z),
                     new Vector3(0.06f, 2.2f, 1.4f), glass);
                 doors.Add(door.transform);
                 model.doorBaseZ[door.transform] = z;
+                Box(root, "DoorFrameL", new Vector3(-1.56f, 1.7f, z),
+                    new Vector3(0.05f, 2.3f, 1.55f), trim);
+                Box(root, "DoorL", new Vector3(-1.58f, 1.7f, z),
+                    new Vector3(0.06f, 2.2f, 1.4f), glass);
+                Box(root, "DoorSeamL", new Vector3(-1.62f, 1.7f, z),
+                    new Vector3(0.03f, 2.2f, 0.06f), body);
+            }
+            if (isHead)
+            {
+                // v28 車頭燈（白）/尾燈（紅）與目的地顯示框
+                foreach (float lx in new[] { -1.05f, 1.05f })
+                {
+                    Box(root, "HeadLight", new Vector3(lx, 1.15f, 9.78f),
+                        new Vector3(0.42f, 0.28f, 0.06f), new Color(0.98f, 0.95f, 0.80f));
+                    Box(root, "TailLight", new Vector3(lx, 1.15f, -9.78f),
+                        new Vector3(0.42f, 0.28f, 0.06f), red);
+                }
+                Box(root, "DestBox", new Vector3(0f, 3.25f, 9.78f),
+                    new Vector3(1.5f, 0.38f, 0.06f), trim);
             }
         }
     }

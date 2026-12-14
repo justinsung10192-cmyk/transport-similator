@@ -43,6 +43,7 @@ namespace KaohsiungSim.UI
         Text ledLabel, scheduleLabel, notchLabel;
         GameObject subtitleBg, extraBg, scheduleBg; // v21 空字串時隱藏底板
         string ledSource = "";
+        float ledChangedAt; // v27：LED 換字時刻（先停留顯示開頭再捲動）
         public bool Paused { get; private set; }
         public bool AnnounceOn = true;
         public bool ShadowsOn = true;
@@ -96,10 +97,10 @@ namespace KaohsiungSim.UI
                 new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-665f, 170f),
                 new Vector2(300f, 150f), 72, Color.white);
             UiFactory.Panel(root, "InfoBg", new Vector2(0f, 1f),
-                new Vector2(0f, 1f), new Vector2(310f, -165f),
+                new Vector2(0f, 1f), new Vector2(310f, -196f),
                 new Vector2(600f, 56f), PanelBg);
             infoLabel = UiFactory.Label(root, "Info", "",
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(310f, -165f),
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(310f, -196f),
                 new Vector2(580f, 56f), 36, new Color(0.85f, 0.90f, 0.95f),
                 TextAnchor.MiddleLeft);
             bellLabel = UiFactory.Label(root, "Bell", "下車鈴",
@@ -116,6 +117,13 @@ namespace KaohsiungSim.UI
             subtitleLabel = UiFactory.Label(root, "Subtitle", "",
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 64f),
                 new Vector2(880f, 56f), 40, new Color(1f, 0.97f, 0.85f));
+            // v26：長字幕自動縮字，避免 Overflow 溢出底板兩端
+            subtitleLabel.resizeTextForBestFit = true;
+            subtitleLabel.resizeTextMinSize = 24;
+            subtitleLabel.resizeTextMaxSize = 40;
+            nextStopLabel.resizeTextForBestFit = true;
+            nextStopLabel.resizeTextMinSize = 32;
+            nextStopLabel.resizeTextMaxSize = 52;
 
             // 功能按鈕（右上側排，避開頂部列）
             Button doorButton = UiFactory.TextButton(root, "DoorButton", "開門",
@@ -169,35 +177,39 @@ namespace KaohsiungSim.UI
                 new Vector2(200f, 90f), ButtonBg, Color.white, 38,
                 () => DriveInput.HornPressed = true);
             extraBg = UiFactory.Panel(root, "ExtraBg", new Vector2(0f, 1f),
-                new Vector2(0f, 1f), new Vector2(310f, -225f),
+                new Vector2(0f, 1f), new Vector2(310f, -256f),
                 new Vector2(600f, 56f), PanelBg).gameObject;
             extraLabel = UiFactory.Label(root, "Extra", "",
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(310f, -225f),
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(310f, -256f),
                 new Vector2(580f, 56f), 34, new Color(1f, 0.90f, 0.60f),
                 TextAnchor.MiddleLeft);
             signalLabel = UiFactory.Label(root, "SignalState", "",
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -345f),
                 new Vector2(500f, 64f), 48, new Color(1f, 0.72f, 0.20f));
             // v13 LED 跑馬燈（頂欄下方橘字黑底，台灣公車/捷運車內 LED 近似）
-            UiFactory.Panel(root, "LedBar", new Vector2(0.5f, 1f),
+            // v26：左對齊＋遮罩裁切（原置中 Overflow，26 字視窗兩端被截斷，
+            // 見 v25 driving/metro 截圖「迎搭乘…歡」）
+            Image ledBar = UiFactory.Panel(root, "LedBar", new Vector2(0.5f, 1f),
                 new Vector2(0.5f, 1f), new Vector2(0f, -132f),
                 new Vector2(1180f, 52f), new Color(0.03f, 0.03f, 0.04f, 0.78f));
-            ledLabel = UiFactory.Label(root, "Led", "",
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -132f), new Vector2(1160f, 52f), 40,
-                new Color(1f, 0.55f, 0.15f));
+            ledBar.gameObject.AddComponent<RectMask2D>();
+            ledLabel = UiFactory.Label(ledBar.transform, "Led", "",
+                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
+                new Vector2(590f, 0f), new Vector2(1160f, 52f), 40,
+                new Color(1f, 0.55f, 0.15f), TextAnchor.MiddleLeft);
             // v21 時刻表加底板（原無底色、淺綠字壓建築立面不可讀）
             scheduleBg = UiFactory.Panel(root, "ScheduleBg", new Vector2(1f, 1f),
-                new Vector2(1f, 1f), new Vector2(-330f, -190f),
+                new Vector2(1f, 1f), new Vector2(-330f, -196f),
                 new Vector2(620f, 56f), PanelBg).gameObject;
             scheduleLabel = UiFactory.Label(root, "Schedule", "",
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-330f, -190f),
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-330f, -196f),
                 new Vector2(600f, 52f), 38, new Color(0.65f, 0.95f, 0.70f),
                 TextAnchor.MiddleRight);
+            // v26：段位標籤移至煞車鈕上方（原 -600,440 漂在畫面中央右側，
+            // 見 v25 metro 截圖「滑行」懸空無底板）
             notchLabel = UiFactory.Label(root, "Notch", "",
-                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-600f, 440f),
-                new Vector2(340f, 80f), 58, new Color(1f, 0.80f, 0.35f),
-                TextAnchor.MiddleRight);
+                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-390f, 300f),
+                new Vector2(340f, 80f), 58, new Color(1f, 0.80f, 0.35f));
             BuildPause(root);
             BuildSummary(root);
             gameObject.SetActive(false);
@@ -314,18 +326,42 @@ namespace KaohsiungSim.UI
             if (scheduleBg != null)
                 scheduleBg.SetActive(scheduleLabel.text.Length > 0);
             notchLabel.text = state.NotchLabel ?? "";
-            // LED 跑馬燈：字元輪轉捲動（每 0.16 秒移一字）
+            // LED 跑馬燈：字元輪轉捲動（每 0.16 秒移一字）。
+            // v26 視窗依估計字寬截取（實測全形 advance≈0.75 字級，
+            // 半形≈0.42；上限 1140px，超出部分由 RectMask2D 裁切，
+            // Android Noto CJK 全形=1em 時右端裁切即跑馬燈常態）。
             string led = state.LedText ?? "";
-            if (led != ledSource) ledSource = led;
+            if (led != ledSource)
+            {
+                ledSource = led;
+                ledChangedAt = Time.unscaledTime;
+            }
             if (ledSource.Length == 0) ledLabel.text = "";
             else
             {
+                // v27：短訊息放得下就不捲動；長訊息換字後先停留 1.4 秒
+                // 顯示開頭（原以全域時間捲動，進站當下常只看到句中片段，
+                // 見 v26 截圖「搭乘　下一站…」），之後每 0.18 秒移一字。
+                float fullWidth = 0f;
+                foreach (char c in ledSource)
+                    fullWidth += c < 0x2E80 ? 17f : 30f;
+                float elapsed = Time.unscaledTime - ledChangedAt;
                 string padded = ledSource + "　　　";
-                int shift = (int)(Time.unscaledTime / 0.16f) % padded.Length;
+                int shift = fullWidth <= 1140f || elapsed < 1.4f
+                    ? 0
+                    : (int)((elapsed - 1.4f) / 0.18f) % padded.Length;
                 string window = padded.Substring(shift)
                                 + padded.Substring(0, shift);
-                ledLabel.text = window.Length > 26
-                    ? window.Substring(0, 26) : window;
+                float width = 0f;
+                int count = 0;
+                while (count < window.Length)
+                {
+                    float cw = window[count] < 0x2E80 ? 17f : 30f;
+                    if (width + cw > 1140f) break;
+                    width += cw;
+                    count++;
+                }
+                ledLabel.text = window.Substring(0, count);
             }
             doorButtonLabel.text = state.DoorsOpen ? "關門" : "開門";
             doorButtonImage.color = state.DoorsOpen
