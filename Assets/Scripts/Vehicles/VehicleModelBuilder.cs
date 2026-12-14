@@ -131,6 +131,10 @@ namespace KaohsiungSim.Vehicles
             Box(root, "Skirt", new Vector3(0f, 0.45f, 0f), new Vector3(2.52f, 0.5f, 11.02f), trim);
             Box(root, "RoofAc", new Vector3(0f, 2.92f, -0.5f), new Vector3(1.8f, 0.24f, 6.5f),
                 new Color(0.85f, 0.85f, 0.85f));
+            // v21 車頂冷氣格柵（橫向散熱片，讓車頂讀感為冷氣機組而非白板）
+            for (int i = 0; i < 9; i++)
+                Box(root, "RoofAcSlat" + i, new Vector3(0f, 3.05f, -3.3f + i * 0.7f),
+                    new Vector3(1.6f, 0.03f, 0.18f), new Color(0.45f, 0.47f, 0.50f));
             // 車尾/車頭細節：後窗、尾燈、頭燈、保險桿、後照鏡、車牌
             Box(root, "RearWindow", new Vector3(0f, 2.15f, -5.52f), new Vector3(2.1f, 0.95f, 0.06f), glass);
             Box(root, "RearBumper", new Vector3(0f, 0.42f, -5.55f), new Vector3(2.5f, 0.45f, 0.12f), trim);
