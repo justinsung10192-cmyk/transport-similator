@@ -353,6 +353,10 @@ namespace KaohsiungSim.App
             trafficGo.transform.SetParent(transform, false);
             traffic = trafficGo.AddComponent<TrafficManager>();
             traffic.Initialize(currentDirection, route.Mode, vehicleGo.transform);
+            var pedGo = new GameObject("PedestrianManager"); // v21 街頭行人
+            pedGo.transform.SetParent(transform, false);
+            pedGo.AddComponent<PedestrianManager>()
+                 .Initialize(currentDirection, route.Mode, vehicleGo.transform);
 
             vehicle.HarshBrake += OnHarshBrake;
             vehicle.DoorsFullyOpened += OnDoorsFullyOpened;
