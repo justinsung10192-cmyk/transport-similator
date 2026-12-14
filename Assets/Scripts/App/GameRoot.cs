@@ -38,6 +38,8 @@ namespace KaohsiungSim.App
         GameObject signsRoot;
         NpcManager npc;
         GameObject npcGo;
+        TrafficManager traffic; // v18 移動車流（公車模式）
+        GameObject trafficGo;
 
         int dwellStopIndex = -1;
         bool dwellServedTarget;
@@ -346,6 +348,11 @@ namespace KaohsiungSim.App
                 bus.Initialize(spawn, forward, "83");
                 vehicle = bus;
             }
+            trafficGo = new GameObject("TrafficManager");
+            trafficGo.transform.SetParent(transform, false);
+            traffic = trafficGo.AddComponent<TrafficManager>();
+            traffic.Initialize(currentDirection, route.Mode, vehicleGo.transform);
+
             vehicle.HarshBrake += OnHarshBrake;
             vehicle.DoorsFullyOpened += OnDoorsFullyOpened;
             vehicle.DoorsFullyClosed += OnDoorsFullyClosed;
@@ -460,11 +467,14 @@ namespace KaohsiungSim.App
             if (vehicleGo != null) Destroy(vehicleGo);
             if (signsRoot != null) Destroy(signsRoot);
             if (npcGo != null) Destroy(npcGo);
+            if (trafficGo != null) Destroy(trafficGo);
             vehicle = null;
             vehicleGo = null;
             signsRoot = null;
             npc = null;
             npcGo = null;
+            traffic = null;
+            trafficGo = null;
             tracker = null;
             cameraRig.SetVehicle(null);
             DriveInput.ResetTouch();
