@@ -1,7 +1,25 @@
 {
-  "versionCode": 38,
-  "versionName": "4.7",
-  "apkUrl": "https://muse.ai/files/1543908505467031/1114653378275538/vpaarecq22qyqbg2yaawmmr1/KaohsiungSim-universal-v38.apk",
-  "notes": "v38 修復 relation 未拼接環填滿陸地（愛河西側藍面）、琉球松針葉團簇、紅樓拱廊暖灰退後",
-  "publishedAt": "2026-12-14T14:32:53.922000+00:00"
+  "versionCode": 62,
+  "versionName": "7.1",
+  "apkUrl": "https://muse.ai/files/1543908505467031/2412613359538213/7zm5o0ppl395v7d53iiwqc6g/KaohsiungSim-universal-v62.apk",
+  "notes": "v62 大型架構版：增量資料包/DLC、效能預算守門、自動更新卡0%修復與完整性驗證、商店receipt契約（未接線）；略過v39-v61直接更新",
+  "publishedAt": "2026-12-14T22:54:05.854080+00:00",
+  "apkSha256": "eb7fdda2e61851c2e376502dcaf85e46041215b2d6e69e4f216c6fd9097e3760",
+  "apkSizeBytes": 81942144,
+  "dataPacks": [
+    {
+      "id": "map",
+      "version": 1,
+      "sizeBytes": 7182448,
+      "sha256": "da5790a314d86af249563365b663bc4943d44ebb8771a7a65a62b278eb400151",
+      "url": ""
+    },
+    {
+      "id": "audio",
+      "version": 1,
+      "sizeBytes": 15167674,
+      "sha256": "00ef32ba3ddc56cbdf805d7bff1916fcc2f9cee91c35b656a0e9ad19f6559dca",
+      "url": ""
+    }
+  ]
 }
