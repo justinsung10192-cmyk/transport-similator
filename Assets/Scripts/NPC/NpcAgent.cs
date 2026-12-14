@@ -109,6 +109,40 @@ namespace KaohsiungSim.NPC
                     SimMaterials.Get(new Color(0.88f, 0.88f, 0.88f));
             }
 
+            // v12 人物細節：雙腿、鞋、左臂、髮型（依 seed）
+            Color pants = new Color(0.22f, 0.24f, 0.32f);
+            foreach (float lx in new[] { -0.11f, 0.11f })
+            {
+                var leg = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                leg.transform.SetParent(transform, false);
+                leg.transform.localPosition = new Vector3(lx, 0.28f, 0f);
+                leg.transform.localScale = new Vector3(0.15f, 0.28f, 0.15f);
+                DestroyCollider(leg);
+                leg.GetComponent<MeshRenderer>().sharedMaterial = SimMaterials.Get(pants);
+                var shoe = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                shoe.transform.SetParent(transform, false);
+                shoe.transform.localPosition = new Vector3(lx, 0.05f, 0.06f);
+                shoe.transform.localScale = new Vector3(0.16f, 0.10f, 0.30f);
+                DestroyCollider(shoe);
+                shoe.GetComponent<MeshRenderer>().sharedMaterial =
+                    SimMaterials.Get(new Color(0.92f, 0.92f, 0.92f));
+            }
+            var leftArm = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            leftArm.transform.SetParent(transform, false);
+            leftArm.transform.localPosition = new Vector3(-0.28f, 1.05f, 0f);
+            leftArm.transform.localScale = new Vector3(0.11f, 0.34f, 0.11f);
+            DestroyCollider(leftArm);
+            leftArm.GetComponent<MeshRenderer>().sharedMaterial = SimMaterials.Get(clothes);
+            if (Personality != NpcPersonality.Elder && Personality != NpcPersonality.Tourist)
+            {
+                var hair = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                hair.transform.SetParent(transform, false);
+                hair.transform.localPosition = new Vector3(0f, 1.84f, -0.04f);
+                hair.transform.localScale = new Vector3(0.36f, 0.28f, 0.36f);
+                DestroyCollider(hair);
+                hair.GetComponent<MeshRenderer>().sharedMaterial =
+                    SimMaterials.Get(new Color(0.12f, 0.10f, 0.09f));
+            }
             // 招手臂（右臂，樞紐在肩膀）
             var pivot = new GameObject("ArmPivot");
             pivot.transform.SetParent(transform, false);

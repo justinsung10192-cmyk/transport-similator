@@ -15,6 +15,9 @@ namespace KaohsiungSim.UI
 
         Text statusLabel;
         Button[] routeButtons;
+        GameObject briefingPanel;
+        Text briefingText;
+        string pendingRoute, pendingDir;
 
         public void Build()
         {
@@ -60,12 +63,68 @@ namespace KaohsiungSim.UI
                 "地圖資料 © OpenStreetMap contributors（ODbL 1.0）・建築高度多為估計，見遊戲內說明",
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 62f),
                 new Vector2(1700f, 56f), 32, new Color(0.75f, 0.80f, 0.85f));
+            // v12 玩法說明 + 出勤簡報（勤務流程：選路線→簡報→出勤）
+            UiFactory.TextButton(root, "HowTo", "玩法說明",
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 235f),
+                new Vector2(420f, 84f), new Color(0.12f, 0.16f, 0.22f, 0.85f),
+                Color.white, 40, () => ShowBriefing(null, null,
+                    "玩法說明\n\n油門/煞車/左右轉向：畫面按鈕（鍵盤亦可）\n"
+                    + "靠站停妥後開門上下客，乘客自動刷卡\n"
+                    + "轉彎記得打方向燈；下車鈴亮起代表有人要下車\n"
+                    + "捷運注意 ATP 限速與停車位置\n"
+                    + "終點結算評級 S/A/B/C/D"));
+            BuildBriefing(root);
             SetInteractable(false);
+        }
+
+        void BuildBriefing(Transform root)
+        {
+            RectTransform panel = UiFactory.Rect(root, "Briefing",
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, new Vector2(1080f, 720f));
+            var bg = panel.gameObject.AddComponent<Image>();
+            bg.color = new Color(0.06f, 0.08f, 0.12f, 0.96f);
+            briefingPanel = panel.gameObject;
+            briefingText = UiFactory.Label(panel, "Body", "",
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 90f),
+                new Vector2(940f, 460f), 44, Color.white);
+            UiFactory.TextButton(panel, "StartDuty", "出勤",
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-260f, 85f),
+                new Vector2(440f, 110f), new Color(0.16f, 0.50f, 0.28f, 0.97f),
+                Color.white, 50, () =>
+                {
+                    briefingPanel.SetActive(false);
+                    if (pendingRoute != null && RouteSelected != null)
+                        RouteSelected(pendingRoute, pendingDir);
+                });
+            UiFactory.TextButton(panel, "CancelBriefing", "返回",
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(260f, 85f),
+                new Vector2(440f, 110f), new Color(0.30f, 0.32f, 0.36f, 0.97f),
+                Color.white, 50, () => briefingPanel.SetActive(false));
+            briefingPanel.SetActive(false);
+        }
+
+        void ShowBriefing(string routeId, string dirKey, string text)
+        {
+            pendingRoute = routeId; pendingDir = dirKey;
+            briefingText.text = text;
+            briefingPanel.SetActive(true);
         }
 
         void Select(string routeId, string directionKey)
         {
-            if (RouteSelected != null) RouteSelected(routeId, directionKey);
+            string text = routeId == "bus_83"
+                ? "勤務簡報：83 一心自強幹線\n\n"
+                  + (directionKey == "outbound"
+                      ? "去程 中崙四路 → 高雄車站（46 站）\n去程不停七賢路口"
+                      : "返程 高雄車站 → 中崙四路（45 站）")
+                  + "\n招手停靠、按鈴下車、上下車刷卡\n轉彎打方向燈，靠站停妥再開門"
+                : "勤務簡報：捷運紅線\n\n"
+                  + (directionKey == "south_to_north"
+                      ? "小港（地下）→ 岡山車站（25 站）"
+                      : "岡山車站 → 小港（25 站）")
+                  + "\nR3-R16 地下、R17 起高架\n注意 ATP 限速、車門連鎖與停車誤差\n真人廣播播報";
+            ShowBriefing(routeId, directionKey, text);
         }
 
         public void SetStatus(string text) { statusLabel.text = text; }

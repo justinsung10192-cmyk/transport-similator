@@ -16,9 +16,22 @@ namespace KaohsiungSim.Vehicles
             public Transform[] FrontWheelPivots;
             public Transform DoorPanel;
             float wheelAngle;
-
-            public void UpdateVisual(float speedMps, float steerDeg, float doorAmount, float dt)
+            internal readonly System.Collections.Generic.List<Renderer> exterior =
+                new System.Collections.Generic.List<Renderer>();
+            internal GameObject interior;
+            internal Renderer signalL, signalR;
+            public void SetDriverView(bool driver)
             {
+                foreach (Renderer r in exterior) if (r != null) r.enabled = !driver;
+                if (interior != null) interior.SetActive(driver);
+            }
+
+            public void UpdateVisual(float speedMps, float steerDeg, float doorAmount, float dt,
+                int turnSignal = 0)
+            {
+                bool blink = (Time.time % 0.9f) < 0.5f;
+                if (signalL != null) signalL.enabled = turnSignal < 0 && blink;
+                if (signalR != null) signalR.enabled = turnSignal > 0 && blink;
                 wheelAngle += speedMps / 0.48f * Mathf.Rad2Deg * dt;
                 if (Wheels != null)
                     foreach (Transform w in Wheels)
@@ -50,6 +63,17 @@ namespace KaohsiungSim.Vehicles
 
             internal readonly System.Collections.Generic.Dictionary<Transform, float> doorBaseZ =
                 new System.Collections.Generic.Dictionary<Transform, float>();
+            internal readonly System.Collections.Generic.List<Renderer> exterior =
+                new System.Collections.Generic.List<Renderer>();
+            internal GameObject interior;
+            internal GameObject tunnelShell;
+            public void SetDriverView(bool driver)
+            {
+                foreach (Renderer r in exterior) if (r != null) r.enabled = !driver;
+                if (interior != null) interior.SetActive(driver);
+            }
+            public void SetUnderground(bool underground)
+            { if (tunnelShell != null) tunnelShell.SetActive(underground); }
         }
 
         static GameObject Box(Transform parent, string name, Vector3 pos, Vector3 size, Color color)
@@ -106,6 +130,21 @@ namespace KaohsiungSim.Vehicles
                 Box(root, "PillarL" + i, new Vector3(-1.28f, 2.15f, z), new Vector3(0.05f, 0.95f, 0.14f), body);
                 Box(root, "PillarR" + i, new Vector3(1.28f, 2.15f, z), new Vector3(0.05f, 0.95f, 0.14f), body);
             }
+            // v12 車體細節：側腰線、雨刷、水箱護罩、門框、輪拱、側路線牌
+            var stripe = new Color(0.98f, 0.85f, 0.25f);
+            Box(root, "StripeL", new Vector3(-1.27f, 1.62f, 0f), new Vector3(0.04f, 0.22f, 10.6f), stripe);
+            Box(root, "StripeR", new Vector3(1.27f, 1.62f, 0f), new Vector3(0.04f, 0.22f, 10.6f), stripe);
+            Box(root, "Grille", new Vector3(0f, 0.95f, 5.53f), new Vector3(1.5f, 0.35f, 0.05f), trim);
+            Box(root, "WiperL", new Vector3(-0.55f, 1.75f, 5.53f), new Vector3(0.05f, 0.85f, 0.04f), trim);
+            Box(root, "WiperR", new Vector3(0.55f, 1.75f, 5.53f), new Vector3(0.05f, 0.85f, 0.04f), trim);
+            Box(root, "SideSign", new Vector3(1.28f, 2.62f, 3.4f), new Vector3(0.05f, 0.42f, 1.6f),
+                new Color(0.10f, 0.10f, 0.12f));
+            Box(root, "RoofEdge", new Vector3(0f, 2.83f, 0f), new Vector3(2.54f, 0.10f, 11.04f), body);
+            foreach (float wz in new[] { 3.6f, -3.4f })
+            {
+                Box(root, "ArchL", new Vector3(-1.24f, 0.62f, wz), new Vector3(0.08f, 0.95f, 1.25f), trim);
+                Box(root, "ArchR", new Vector3(1.24f, 0.62f, wz), new Vector3(0.08f, 0.95f, 1.25f), trim);
+            }
             // 駕駛儀表（第一人稱視角可見，避免空無一物）
             Box(root, "Dashboard", new Vector3(-0.4f, 1.45f, 5.05f), new Vector3(1.9f, 0.35f, 0.6f), trim);
 
@@ -147,11 +186,70 @@ namespace KaohsiungSim.Vehicles
                 DestroyCollider(wheel);
                 wheel.GetComponent<MeshRenderer>().sharedMaterial =
                     SimMaterials.Get(new Color(0.08f, 0.08f, 0.08f));
+                var hub = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                hub.transform.SetParent(wheel.transform, false);
+                hub.transform.localScale = new Vector3(0.45f, 1.06f, 0.45f);
+                DestroyCollider(hub);
+                hub.GetComponent<MeshRenderer>().sharedMaterial =
+                    SimMaterials.Get(new Color(0.75f, 0.76f, 0.78f), false, 0.6f);
                 wheels.Add(wheel.transform);
                 if (i < 2) pivots.Add(pivot.transform);
             }
             model.Wheels = wheels.ToArray();
             model.FrontWheelPivots = pivots.ToArray();
+            // v12 方向燈燈具（前後左右，閃爍由 UpdateVisual 控制）
+            var amber = new Color(1f, 0.62f, 0.10f);
+            GameObject sl = Box(root, "SignalL", new Vector3(-1.18f, 1.05f, 5.54f),
+                new Vector3(0.28f, 0.28f, 0.06f), amber);
+            GameObject sr = Box(root, "SignalR", new Vector3(1.18f, 1.05f, 5.54f),
+                new Vector3(0.28f, 0.28f, 0.06f), amber);
+            model.signalL = sl.GetComponent<MeshRenderer>();
+            model.signalR = sr.GetComponent<MeshRenderer>();
+            model.signalL.enabled = false; model.signalR.enabled = false;
+            // v12 駕駛艙（僅車內視角顯示）：儀表、方向盤、刷卡機、LED、後視鏡、座椅、博愛座
+            var interior = new GameObject("Interior");
+            interior.transform.SetParent(root, false);
+            model.interior = interior;
+            Box(interior.transform, "Dash", new Vector3(0f, 1.00f, 5.20f),
+                new Vector3(2.35f, 0.28f, 0.45f), trim);
+            Box(interior.transform, "Cluster", new Vector3(-0.72f, 1.32f, 5.05f),
+                new Vector3(0.55f, 0.24f, 0.08f), new Color(0.08f, 0.12f, 0.16f));
+            var wheelGo = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            wheelGo.name = "SteeringWheel";
+            wheelGo.transform.SetParent(interior.transform, false);
+            wheelGo.transform.localPosition = new Vector3(-0.72f, 1.42f, 4.70f);
+            wheelGo.transform.localScale = new Vector3(0.52f, 0.05f, 0.52f);
+            wheelGo.transform.localRotation = Quaternion.Euler(68f, 0f, 0f);
+            DestroyCollider(wheelGo);
+            wheelGo.GetComponent<MeshRenderer>().sharedMaterial = SimMaterials.Get(trim);
+            Box(interior.transform, "FareReader", new Vector3(0.95f, 1.45f, 4.55f),
+                new Vector3(0.34f, 0.55f, 0.22f), new Color(0.16f, 0.42f, 0.62f));
+            Box(interior.transform, "FareScreen", new Vector3(0.95f, 1.68f, 4.42f),
+                new Vector3(0.28f, 0.20f, 0.04f), new Color(0.55f, 0.90f, 0.95f));
+            Box(interior.transform, "LedSign", new Vector3(0.35f, 2.72f, 5.25f),
+                new Vector3(1.3f, 0.24f, 0.08f), new Color(0.06f, 0.06f, 0.08f));
+            Box(interior.transform, "RearMirror", new Vector3(-0.15f, 2.55f, 5.10f),
+                new Vector3(0.60f, 0.18f, 0.05f), new Color(0.55f, 0.65f, 0.72f));
+            Box(interior.transform, "Floor", new Vector3(0f, 0.72f, 0f),
+                new Vector3(2.35f, 0.08f, 10.6f), new Color(0.30f, 0.32f, 0.34f));
+            Box(interior.transform, "Ceiling", new Vector3(0f, 2.82f, -1.2f),
+                new Vector3(2.35f, 0.08f, 8.2f), new Color(0.88f, 0.88f, 0.86f));
+            for (int row = 0; row < 6; row++)
+            {
+                float z = 2.6f - row * 1.35f;
+                Color seat = row == 0 ? new Color(0.25f, 0.45f, 0.85f) // 博愛座藍
+                                      : new Color(0.32f, 0.52f, 0.42f);
+                Box(interior.transform, "SeatL" + row, new Vector3(-0.78f, 1.12f, z),
+                    new Vector3(0.85f, 0.85f, 0.55f), seat);
+                if (row > 0)
+                    Box(interior.transform, "SeatR" + row, new Vector3(0.78f, 1.12f, z),
+                        new Vector3(0.85f, 0.85f, 0.55f), seat);
+            }
+            // 車殼渲染器收集（駕駛視角隱藏，含窗帶/車體，避免相機在實心盒內）
+            foreach (Renderer r in root.GetComponentsInChildren<Renderer>(true))
+                if (!r.transform.IsChildOf(interior.transform))
+                    model.exterior.Add(r);
+            interior.SetActive(false);
             return model;
         }
 
@@ -170,6 +268,51 @@ namespace KaohsiungSim.Vehicles
             }
             model.TrailingCars = trailing;
             model.DoorPanels = doors.ToArray();
+            // v12 駕駛室：主控台、速度螢幕、ATO/ATP 燈號、座椅
+            var interior = new GameObject("CabInterior");
+            interior.transform.SetParent(root, false);
+            model.interior = interior;
+            var trim = new Color(0.25f, 0.25f, 0.27f);
+            Box(interior.transform, "Console", new Vector3(0f, 1.45f, 8.9f),
+                new Vector3(2.5f, 0.55f, 0.8f), trim);
+            Box(interior.transform, "SpeedScreen", new Vector3(-0.6f, 1.85f, 8.75f),
+                new Vector3(0.7f, 0.45f, 0.06f), new Color(0.10f, 0.30f, 0.22f));
+            Box(interior.transform, "AtpLamp", new Vector3(0.55f, 1.85f, 8.75f),
+                new Vector3(0.45f, 0.30f, 0.06f), new Color(0.95f, 0.75f, 0.15f));
+            Box(interior.transform, "CabFloor", new Vector3(0f, 0.85f, 4f),
+                new Vector3(2.9f, 0.08f, 11f), new Color(0.35f, 0.36f, 0.38f));
+            for (int row = 0; row < 4; row++)
+            {
+                float z = 5.5f - row * 2.2f;
+                Box(interior.transform, "BenchL" + row, new Vector3(-1.15f, 1.25f, z),
+                    new Vector3(0.55f, 0.55f, 1.9f), new Color(0.20f, 0.45f, 0.65f));
+                Box(interior.transform, "BenchR" + row, new Vector3(1.15f, 1.25f, z),
+                    new Vector3(0.55f, 0.55f, 1.9f), new Color(0.20f, 0.45f, 0.65f));
+            }
+            foreach (Renderer r in root.GetComponentsInChildren<Renderer>(true))
+                if (!r.transform.IsChildOf(interior.transform))
+                    model.exterior.Add(r);
+            interior.SetActive(false);
+            // v12 地下隧道殼（隨列車移動，遮蔽地表下方空洞；近似隧道斷面）
+            var shell = new GameObject("TunnelShell");
+            shell.transform.SetParent(root, false);
+            model.tunnelShell = shell;
+            var wall = new Color(0.23f, 0.24f, 0.27f);
+            Box(shell.transform, "TunnelWallL", new Vector3(-5.6f, 2.6f, -18f),
+                new Vector3(0.4f, 7.5f, 110f), wall);
+            Box(shell.transform, "TunnelWallR", new Vector3(5.6f, 2.6f, -18f),
+                new Vector3(0.4f, 7.5f, 110f), wall);
+            Box(shell.transform, "TunnelCeil", new Vector3(0f, 6.4f, -18f),
+                new Vector3(11.6f, 0.4f, 110f), new Color(0.18f, 0.19f, 0.22f));
+            Box(shell.transform, "TunnelFloor", new Vector3(0f, -0.55f, -18f),
+                new Vector3(11.6f, 0.3f, 110f), new Color(0.16f, 0.16f, 0.18f));
+            for (int i = 0; i < 9; i++)
+            {
+                float z = 28f - i * 12f;
+                Box(shell.transform, "TunnelLight" + i, new Vector3(0f, 6.1f, z),
+                    new Vector3(1.6f, 0.12f, 0.5f), new Color(0.95f, 0.95f, 0.85f));
+            }
+            shell.SetActive(false);
             return model;
         }
 

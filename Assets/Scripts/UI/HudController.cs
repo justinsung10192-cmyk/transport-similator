@@ -18,6 +18,8 @@ namespace KaohsiungSim.UI
         public bool Bell;
         public float ArrowAngleDeg; // 0 = 正前方，順時針為正
         public bool ShowArrow;
+        public string ExtraInfo;   // v12 票收/方向燈/ATP/偏離提示
+        public int TurnSignal;
     }
 
     /// <summary>
@@ -33,6 +35,11 @@ namespace KaohsiungSim.UI
         Image doorButtonImage;
         GameObject summaryPanel;
         Text summaryText;
+        GameObject pausePanel;
+        Text extraLabel, signalLabel;
+        public bool Paused { get; private set; }
+        public bool AnnounceOn = true;
+        public bool ShadowsOn = true;
         float subtitleTimer;
         Canvas canvas;
 
@@ -131,8 +138,81 @@ namespace KaohsiungSim.UI
                 new Vector2(1f, 0f), new Vector2(-140f, 170f),
                 new Vector2(220f, 240f), new Color(0.16f, 0.45f, 0.25f, 0.60f));
 
+            // v12 補齊按鈕：方向燈（左下上方）、暫停（左上側）、喇叭
+            UiFactory.TextButton(root, "SignalLeft", "◀燈",
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(140f, 375f),
+                new Vector2(220f, 110f), ButtonBg, new Color(1f, 0.75f, 0.30f), 42,
+                () => DriveInput.SignalLeftPressed = true);
+            UiFactory.TextButton(root, "SignalRight", "燈▶",
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(390f, 375f),
+                new Vector2(220f, 110f), ButtonBg, new Color(1f, 0.75f, 0.30f), 42,
+                () => DriveInput.SignalRightPressed = true);
+            UiFactory.TextButton(root, "PauseButton", "暫停",
+                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(105f, 45f),
+                new Vector2(170f, 90f), ButtonBg, Color.white, 38,
+                () => DriveInput.PausePressed = true);
+            UiFactory.TextButton(root, "HornButton", "喇叭",
+                new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-120f, -195f),
+                new Vector2(200f, 90f), ButtonBg, Color.white, 38,
+                () => DriveInput.HornPressed = true);
+            extraLabel = UiFactory.Label(root, "Extra", "",
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(310f, -225f),
+                new Vector2(900f, 56f), 36, new Color(1f, 0.90f, 0.60f),
+                TextAnchor.MiddleLeft);
+            signalLabel = UiFactory.Label(root, "SignalState", "",
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -285f),
+                new Vector2(500f, 64f), 48, new Color(1f, 0.72f, 0.20f));
+            BuildPause(root);
             BuildSummary(root);
             gameObject.SetActive(false);
+        }
+
+        void BuildPause(Transform root)
+        {
+            RectTransform panel = UiFactory.Rect(root, "Pause",
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, new Vector2(860f, 760f));
+            var bg = panel.gameObject.AddComponent<Image>();
+            bg.color = new Color(0.06f, 0.08f, 0.12f, 0.94f);
+            pausePanel = panel.gameObject;
+            UiFactory.Label(panel, "Title", "暫停 / 設定",
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -70f),
+                new Vector2(700f, 90f), 56, new Color(1f, 0.85f, 0.35f));
+            UiFactory.TextButton(panel, "Resume", "繼續駕駛",
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 170f),
+                new Vector2(560f, 110f), new Color(0.16f, 0.45f, 0.25f, 0.95f),
+                Color.white, 46, () => DriveInput.PausePressed = true);
+            Text announceBtn = null, shadowBtn = null;
+            UiFactory.TextButton(panel, "AnnounceToggle", "播報：開",
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 30f),
+                new Vector2(560f, 100f), ButtonBg, Color.white, 42,
+                () => { AnnounceOn = !AnnounceOn;
+                        if (announceBtn != null)
+                            announceBtn.text = AnnounceOn ? "播報：開" : "播報：關"; });
+            UiFactory.TextButton(panel, "ShadowToggle", "陰影：開",
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -100f),
+                new Vector2(560f, 100f), ButtonBg, Color.white, 42,
+                () => { ShadowsOn = !ShadowsOn;
+                        QualitySettings.shadows = ShadowsOn
+                            ? ShadowQuality.All : ShadowQuality.Disable;
+                        if (shadowBtn != null)
+                            shadowBtn.text = ShadowsOn ? "陰影：開" : "陰影：關"; });
+            UiFactory.TextButton(panel, "QuitToMenu", "回主畫面",
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -240f),
+                new Vector2(560f, 110f), new Color(0.55f, 0.20f, 0.18f, 0.95f),
+                Color.white, 46, () => DriveInput.MenuPressed = true);
+            foreach (Text t in panel.GetComponentsInChildren<Text>())
+            {
+                if (t.text == "播報：開") announceBtn = t;
+                if (t.text == "陰影：開") shadowBtn = t;
+            }
+            pausePanel.SetActive(false);
+        }
+
+        public void SetPaused(bool paused)
+        {
+            Paused = paused;
+            if (pausePanel != null) pausePanel.SetActive(paused);
         }
 
         void BuildSummary(Transform root)
@@ -188,6 +268,10 @@ namespace KaohsiungSim.UI
             infoLabel.text = "乘客 " + state.PassengerCount
                              + "　滿意度 " + Mathf.RoundToInt(state.Satisfaction);
             bellLabel.gameObject.SetActive(state.Bell);
+            extraLabel.text = state.ExtraInfo ?? "";
+            bool blink = (Time.unscaledTime % 0.9f) < 0.5f;
+            signalLabel.text = state.TurnSignal < 0 && blink ? "◀ 方向燈"
+                             : state.TurnSignal > 0 && blink ? "方向燈 ▶" : "";
             doorButtonLabel.text = state.DoorsOpen ? "關門" : "開門";
             doorButtonImage.color = state.DoorsOpen
                 ? new Color(0.60f, 0.35f, 0.12f, 0.85f)

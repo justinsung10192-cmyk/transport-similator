@@ -229,11 +229,11 @@ namespace KaohsiungSim.Routes
                 {
                     // 月台面 y=0.9（見 BuildMetroStation），椅面高出約 0.45m
                     MergedBox(merged, "shelter_bench", origin, yaw,
-                        new Vector3(benchX, 1.35f, z), new Vector3(0.55f, 0.10f, 3.2f));
+                        new Vector3(benchX, origin.y + 1.35f, z), new Vector3(0.55f, 0.10f, 3.2f));
                     MergedBox(merged, "shelter_bench", origin, yaw,
-                        new Vector3(backX, 1.75f, z), new Vector3(0.09f, 0.5f, 3.2f));
+                        new Vector3(backX, origin.y + 1.75f, z), new Vector3(0.09f, 0.5f, 3.2f));
                     MergedBox(merged, "shelter_frame", origin, yaw,
-                        new Vector3(benchX, 1.12f, z), new Vector3(0.45f, 0.45f, 0.18f));
+                        new Vector3(benchX, origin.y + 1.12f, z), new Vector3(0.45f, 0.45f, 0.18f));
                 }
             }
         }
@@ -245,7 +245,7 @@ namespace KaohsiungSim.Routes
         /// </summary>
         static void BuildMetroStation(Transform sign, StopInfo stop)
         {
-            // 粗分：R3-R14 多為地下、R15 以後多高架/地面（近似，待逐站查證）
+            // v12 查證：R3-R16 地下、R17-R23/RK1 高架、R24 地面
             bool underground = IsUnderground(stop.StationCode);
             Material platformMat = SimMaterials.Get(new Color(0.80f, 0.80f, 0.78f));
             Material yellowMat = SimMaterials.Get(new Color(0.95f, 0.80f, 0.15f), true);
@@ -311,8 +311,8 @@ namespace KaohsiungSim.Routes
             if (string.IsNullOrEmpty(code)) return false;
             // 近似粗分（待逐站查證）：R3-R14 地下為主
             string[] underground =
-                { "R3", "R4", "R5", "R6", "R7", "R8", "R9", "R10", "R11",
-                  "R12", "R13", "R14" };
+                { "R3", "R4", "R4A", "R5", "R6", "R7", "R8", "R9", "R10", "R11",
+                  "R12", "R13", "R14", "R15", "R16" }; // v12 查證 R3-R16 地下
             foreach (string u in underground) if (code == u) return true;
             return false;
         }

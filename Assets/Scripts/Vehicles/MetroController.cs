@@ -36,8 +36,20 @@ namespace KaohsiungSim.Vehicles
 
         public override void GetDriverView(out Vector3 pos, out Quaternion rot)
         {
-            pos = transform.TransformPoint(new Vector3(0f, 2.3f, 8.6f));
-            rot = transform.rotation;
+            pos = transform.TransformPoint(new Vector3(0f, 2.35f, 8.2f));
+            rot = transform.rotation * Quaternion.Euler(3f, 0f, 0f);
+        }
+        public override void SetDriverView(bool driver)
+        { if (model != null) model.SetDriverView(driver); }
+        /// <summary>v12 ATP：依距目標站距離限速，超速自動煞車。回傳是否介入。</summary>
+        public float AtpLimitKmh { get; private set; }
+        public int AtpInterventions { get; private set; }
+        float atpCooldown;
+        public void SetAtpDistance(float distToStopM, bool hasTarget)
+        {
+            AtpLimitKmh = hasTarget
+                ? Mathf.Min(80f, Mathf.Sqrt(2f * 0.75f * Mathf.Max(0f, distToStopM - 1f)) * 3.6f + 4f)
+                : 80f;
         }
 
         public override void Tick(float dt, float throttle, float brake, float steer)
@@ -47,6 +59,13 @@ namespace KaohsiungSim.Vehicles
             if (!DoorsInterlocked && throttle > 0f)
                 accel += throttle * Mathf.Lerp(1.1f, 0.35f, SpeedMps / MaxSpeedMps);
             if (brake > 0f) accel -= brake * 1.25f;
+            // ATP 超速介入（限速+5km/h 容差）
+            atpCooldown -= dt;
+            if (SpeedKmh > AtpLimitKmh + 5f && SpeedMps > 0.5f)
+            {
+                accel -= 1.35f;
+                if (atpCooldown <= 0f) { AtpInterventions++; atpCooldown = 4f; }
+            }
             accel -= SpeedMps * 0.015f;
             SpeedMps = Mathf.Clamp(SpeedMps + accel * dt, 0f, MaxSpeedMps);
             if (throttle <= 0f && brake <= 0f && SpeedMps < 0.03f) SpeedMps = 0f;
@@ -62,6 +81,7 @@ namespace KaohsiungSim.Vehicles
             Vector3 pos, forward;
             direction.PointAtDistance(DistanceS, out pos, out forward);
             transform.position = pos;
+            if (model != null) model.SetUnderground(pos.y < -2f);
             if (forward.sqrMagnitude > 0.01f)
                 transform.rotation = Quaternion.LookRotation(forward, Vector3.up);
             if (model != null)

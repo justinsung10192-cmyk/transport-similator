@@ -24,6 +24,10 @@ namespace KaohsiungSim.Core
         public static bool DoorPressed;
         public static bool CameraPressed;
         public static bool MenuPressed;
+        public static bool PausePressed;
+        public static bool SignalLeftPressed;
+        public static bool SignalRightPressed;
+        public static bool HornPressed;
 
         public static float Throttle { get { return Mathf.Clamp01(Mathf.Max(kbThrottle, TouchThrottle)); } }
         public static float Brake { get { return Mathf.Clamp01(Mathf.Max(kbBrake, TouchBrake)); } }
@@ -45,6 +49,8 @@ namespace KaohsiungSim.Core
         {
             TouchThrottle = 0f; TouchBrake = 0f; TouchSteer = 0f;
             DoorPressed = false; CameraPressed = false; MenuPressed = false;
+            PausePressed = false; SignalLeftPressed = false;
+            SignalRightPressed = false; HornPressed = false;
         }
     }
 }

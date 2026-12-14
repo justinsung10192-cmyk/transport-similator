@@ -29,6 +29,8 @@ namespace KaohsiungSim.MapStreaming
             public int Lamps;
             public int RoofDetails;
             public int Crosswalks;
+            public int ParkedVehicles;
+            public int TrafficLights;
         }
 
         // v9 每 tile 硬上限（500m 分塊）：先到先得、依 feature 順序確定性填滿。
@@ -43,7 +45,7 @@ namespace KaohsiungSim.MapStreaming
 
         sealed class TileBudget
         {
-            public int Trees, Lamps, Parapets, Tanks, Sheds, Stairwells;
+            public int Trees, Lamps, Parapets, Tanks, Sheds, Stairwells, Parked, Signals;
         }
 
         /// <summary>依 feature id + salt 的確定性雜湊（同資料每次載入結果一致）。</summary>
@@ -75,7 +77,7 @@ namespace KaohsiungSim.MapStreaming
                 Bucket b;
                 if (!buckets.TryGetValue(key, out b))
                 {
-                    b = new Bucket { Material = key.StartsWith("facade_") ? SimMaterials.GetFacade(color) : SimMaterials.Get(color, false, smoothness), CastShadow = shadow };
+                    b = new Bucket { Material = key.StartsWith("facade") ? SimMaterials.GetFacade(color, key.Length > 6 && char.IsDigit(key[6]) ? key[6] - '0' : 0) : SimMaterials.Get(color, false, smoothness), CastShadow = shadow };
                     buckets[key] = b;
                 }
                 return b;
@@ -120,7 +122,9 @@ namespace KaohsiungSim.MapStreaming
             }
 
             // 斑馬線進 marking 分桶，必須在下方分桶 mesh 建置前完成
-            built.Crosswalks = BuildCrosswalks(data, GetBucket);
+            built.Crosswalks = BuildCrosswalks(data, GetBucket, budget);
+            built.ParkedVehicles = budget.Parked;
+            built.TrafficLights = budget.Signals;
 
             var root = new GameObject(data.Coord.ToString());
             root.transform.SetParent(parent, false);
@@ -221,6 +225,8 @@ namespace KaohsiungSim.MapStreaming
             if (lampRoad && width >= 8f
                 && (budget.Trees < MaxTreesPerTile || budget.Lamps < MaxLampsPerTile))
                 BuildStreetFurniture(f, width, treeRoad, getBucket, budget);
+            if (!isPath && isMajor && width >= 10f && budget.Parked < 90)
+                BuildParkedVehicles(f, width, getBucket, budget);
         }
 
         /// <summary>
@@ -346,6 +352,86 @@ namespace KaohsiungSim.MapStreaming
             }
         }
 
+        /// <summary>v12 路邊停放機車/汽車（程序近似、確定性雜湊、上限 90/tile）：
+        /// 台灣市區路緣常見景象；停在路緣內側 1.1m，不侵入車道中央。</summary>
+        static void BuildParkedVehicles(TileFeature f, float width,
+            System.Func<string, Color, bool, float, Bucket> getBucket, TileBudget budget)
+        {
+            float half = width * 0.5f;
+            float totalLen = 0f;
+            for (int i = 0; i < f.Points.Count - 1; i++)
+                totalLen += (f.Points[i + 1] - f.Points[i]).magnitude;
+            if (totalLen < 40f) return;
+            Color[] carColors = {
+                new Color(0.85f,0.85f,0.87f), new Color(0.15f,0.16f,0.20f),
+                new Color(0.55f,0.58f,0.62f), new Color(0.60f,0.15f,0.15f),
+                new Color(0.20f,0.32f,0.58f), new Color(0.90f,0.88f,0.84f) };
+            int phase = 10 + Hash(f.Id, 41000) % 26;
+            int step = 0, guard = 0;
+            float acc = 0f;
+            for (int i = 0; i < f.Points.Count - 1; i++)
+            {
+                Vector2 a = f.Points[i], b = f.Points[i + 1];
+                float segLen = (b - a).magnitude;
+                if (segLen < 0.01f) continue;
+                Vector2 dir = (b - a) / segLen;
+                Vector2 perp = new Vector2(dir.y, -dir.x);
+                float yaw = Mathf.Atan2(dir.x, dir.y) * Mathf.Rad2Deg;
+                while (budget.Parked < 90 && phase + step * 26 <= acc + segLen)
+                {
+                    if (++guard > 400) return;
+                    float dist = phase + step * 26;
+                    int s = step++;
+                    if (dist < 14f || dist > totalLen - 14f) continue;
+                    int h = Hash(f.Id, 42000 + s);
+                    if (h % 100 < 45) continue; // 空位/出入口
+                    int side = (h >> 3) % 2 == 0 ? 1 : -1;
+                    Vector2 at = a + dir * Mathf.Max(0f, dist - acc);
+                    if ((h >> 5) % 100 < 55)
+                    {   // 機車一排 3-5 台（斜停近似）
+                        int n = 3 + (h >> 7) % 3;
+                        for (int k = 0; k < n && budget.Parked < 90; k++)
+                        {
+                            Vector2 p = at + dir * (k * 0.85f)
+                                        + perp * (side * (half - 0.75f));
+                            MeshBuilder body = getBucket("scooter_" + ((h + k) % 4),
+                                carColors[(h + k) % carColors.Length], true, 0.4f).Builder;
+                            body.AddBox(new Vector3(p.x, 0.55f, p.y),
+                                new Vector3(0.42f, 0.62f, 1.55f), yaw + side * 18f);
+                            getBucket("scooter_seat", new Color(0.12f,0.12f,0.13f), false, 0.3f)
+                                .Builder.AddBox(new Vector3(p.x, 0.92f, p.y),
+                                    new Vector3(0.36f, 0.16f, 0.85f), yaw + side * 18f);
+                            budget.Parked++;
+                        }
+                    }
+                    else
+                    {   // 汽車：車身+車頂+玻璃+輪
+                        Vector2 p = at + perp * (side * (half - 1.15f));
+                        Color c = carColors[h % carColors.Length];
+                        MeshBuilder body = getBucket("car_" + (h % carColors.Length), c, true, 0.55f).Builder;
+                        body.AddBox(new Vector3(p.x, 0.55f, p.y),
+                            new Vector3(1.78f, 0.62f, 4.45f), yaw);
+                        getBucket("car_glass", new Color(0.14f,0.20f,0.26f), false, 0.6f)
+                            .Builder.AddBox(new Vector3(p.x, 1.08f, p.y),
+                                new Vector3(1.62f, 0.52f, 2.35f), yaw);
+                        body.AddBox(new Vector3(p.x, 1.38f, p.y),
+                            new Vector3(1.66f, 0.10f, 2.45f), yaw);
+                        MeshBuilder wheel = getBucket("car_wheel",
+                            new Color(0.08f,0.08f,0.09f), false, 0.3f).Builder;
+                        foreach (float dz in new[] { -1.45f, 1.45f })
+                            foreach (float dx in new[] { -0.82f, 0.82f })
+                            {
+                                Vector2 wp = p + dir * dz + perp * dx;
+                                wheel.AddBox(new Vector3(wp.x, 0.32f, wp.y),
+                                    new Vector3(0.22f, 0.64f, 0.64f), yaw);
+                            }
+                        budget.Parked++;
+                    }
+                }
+                acc += segLen;
+            }
+        }
+
         sealed class RoadArm
         {
             public string Id;
@@ -368,7 +454,7 @@ namespace KaohsiungSim.MapStreaming
         /// 每 tile 上限 120 臂守頂點成本（離線統計單 tile 最多 97 臂）。
         /// </summary>
         static int BuildCrosswalks(MapTileData data,
-            System.Func<string, Color, bool, float, Bucket> getBucket)
+            System.Func<string, Color, bool, float, Bucket> getBucket, TileBudget budget)
         {
             var nodes = new Dictionary<long, List<RoadArm>>();
             foreach (TileFeature f in data.Features)
@@ -463,6 +549,37 @@ namespace KaohsiungSim.MapStreaming
                     Vector2 s = arm.Node + arm.Dir * (offset + 2.3f);
                     marking.AddFlatQuad(new Vector3(s.x, 0f, s.y), fwd,
                         arm.Width - 1.2f, 0.4f, 0.095f);
+                    // v12 機車待轉格（停止線外側白框，台灣路口近似）
+                    Vector2 boxC = arm.Node + arm.Dir * (offset + 4.6f)
+                                   + perp * (arm.Width * 0.28f);
+                    float bw = Mathf.Min(4.2f, arm.Width * 0.42f);
+                    marking.AddFlatQuad(new Vector3(boxC.x, 0f, boxC.y), fwd, bw, 0.25f, 0.096f);
+                    Vector2 boxB = boxC + arm.Dir * 2.4f;
+                    marking.AddFlatQuad(new Vector3(boxB.x, 0f, boxB.y), fwd, bw, 0.25f, 0.096f);
+                    // v12 號誌桿（路口右側、燈面朝來車；位置近似非實測）
+                    if (budget.Signals < 40)
+                    {
+                        Vector2 sp = arm.Node + arm.Dir * (offset + 1.2f)
+                                     + perp * (arm.Width * 0.5f + 0.9f);
+                        MeshBuilder pole = getBucket("signal_pole",
+                            new Color(0.32f, 0.34f, 0.34f), false, 0.4f).Builder;
+                        pole.AddCylinder(new Vector3(sp.x, 0f, sp.y), 0.09f, 5.6f, 6);
+                        float syaw = Mathf.Atan2(arm.Dir.x, arm.Dir.y) * Mathf.Rad2Deg;
+                        pole.AddBox(new Vector3(sp.x, 5.05f, sp.y),
+                            new Vector3(0.42f, 1.15f, 0.30f), syaw);
+                        // 三色燈（朝 -Dir 來車面，綠燈亮近似）
+                        Vector2 face = sp - arm.Dir * 0.18f;
+                        getBucket("signal_red", new Color(0.45f, 0.10f, 0.08f), false, 0.3f)
+                            .Builder.AddBox(new Vector3(face.x, 5.42f, face.y),
+                                new Vector3(0.24f, 0.24f, 0.08f), syaw);
+                        getBucket("signal_yellow", new Color(0.50f, 0.38f, 0.08f), false, 0.3f)
+                            .Builder.AddBox(new Vector3(face.x, 5.05f, face.y),
+                                new Vector3(0.24f, 0.24f, 0.08f), syaw);
+                        getBucket("signal_green", new Color(0.10f, 0.85f, 0.30f), false, 0.3f)
+                            .Builder.AddBox(new Vector3(face.x, 4.68f, face.y),
+                                new Vector3(0.24f, 0.24f, 0.08f), syaw);
+                        budget.Signals++;
+                    }
                     drawn++;
                 }
             }
@@ -476,7 +593,8 @@ namespace KaohsiungSim.MapStreaming
         {
             float height = BuildingGenerator.ResolveHeight(f);
             Color wall = SimPalette.BuildingWall(f.Id);
-            string wallKey = "facade_" + ColorUtility.ToHtmlStringRGB(wall);
+            int variant = SimPalette.FacadeVariant(f.Id, height);
+            string wallKey = "facade" + variant + "_" + ColorUtility.ToHtmlStringRGB(wall);
             MeshBuilder walls = getBucket(wallKey, wall, true, 0.15f).Builder;
             MeshBuilder roofs = getBucket("roof", SimPalette.Roof, false, 0.15f).Builder;
             List<List<Vector2>> rings = f.PolygonRings();

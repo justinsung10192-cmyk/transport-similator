@@ -26,14 +26,19 @@ namespace KaohsiungSim.Vehicles
         {
             vehicle = v;
             chaseVelocity = Vector3.zero;
+            if (vehicle != null) vehicle.SetDriverView(CurrentMode == Mode.Driver);
         }
 
         public void ToggleMode()
         {
-            CurrentMode = CurrentMode == Mode.Driver ? Mode.Chase : Mode.Driver;
+            SetMode(CurrentMode == Mode.Driver ? Mode.Chase : Mode.Driver);
         }
 
-        public void SetMode(Mode mode) { CurrentMode = mode; }
+        public void SetMode(Mode mode)
+        {
+            CurrentMode = mode;
+            if (vehicle != null) vehicle.SetDriverView(mode == Mode.Driver);
+        }
 
         /// <summary>選單背景相機：緩慢環繞指定中心。</summary>
         public void MenuOrbit(Vector3 center, float time)
@@ -59,8 +64,10 @@ namespace KaohsiungSim.Vehicles
             else
             {
                 Vector3 target = vehicle.transform.position + Vector3.up * 3.2f;
+                bool underground = vehicle.transform.position.y < -2f;
                 Vector3 desired = vehicle.transform.position
-                                  - vehicle.transform.forward * 17f + Vector3.up * 7.5f;
+                                  - vehicle.transform.forward * (underground ? 13f : 17f)
+                                  + Vector3.up * (underground ? 4.0f : 7.5f);
                 Camera.transform.position = Vector3.SmoothDamp(
                     Camera.transform.position, desired, ref chaseVelocity, 0.35f);
                 Camera.transform.LookAt(target);

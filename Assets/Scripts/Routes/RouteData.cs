@@ -25,7 +25,22 @@ namespace KaohsiungSim.Routes
         public string OsmRef;
         public float PathDistance;   // 投影到路線 path 的累計距離（公尺），載入後計算
 
-        public Vector3 Position { get { return new Vector3(X, 0f, Z); } }
+        /// <summary>v12 紅線高程（查證：R3-R16 地下、R17-R23 高架、R24 地面、RK1 高架）。
+        /// 地下 -12m / 高架 +12m 為近似高程，非實測軌面高程。</summary>
+        public float ElevationY
+        {
+            get
+            {
+                if (string.IsNullOrEmpty(StationCode)) return 0f;
+                if (StationCode == "RK1") return 12f;
+                if (StationCode == "R24") return 0f;
+                int n;
+                string digits = StationCode.TrimStart('R').TrimEnd('A');
+                if (!int.TryParse(digits, out n)) return 0f;
+                return n <= 16 ? -12f : 12f;
+            }
+        }
+        public Vector3 Position { get { return new Vector3(X, ElevationY, Z); } }
         public string DisplayName
         {
             get { return string.IsNullOrEmpty(StationCode) ? Name : StationCode + " " + Name; }
@@ -79,8 +94,26 @@ namespace KaohsiungSim.Routes
             float t = Mathf.Clamp01((s - segStart) / segLen);
             Vector2 p = Vector2.Lerp(Path[i - 1], Path[i], t);
             Vector2 d = (Path[i] - Path[i - 1]).normalized;
-            pos = new Vector3(p.x, 0f, p.y);
+            pos = new Vector3(p.x, ElevationAt(s), p.y);
             forward = new Vector3(d.x, 0f, d.y);
+        }
+
+        /// <summary>沿線高程：站間中段平滑過渡（地下↔高架爬坡近似）。</summary>
+        public float ElevationAt(float s)
+        {
+            if (Stops.Count == 0) return 0f;
+            if (s <= Stops[0].PathDistance) return Stops[0].ElevationY;
+            for (int i = 1; i < Stops.Count; i++)
+            {
+                if (s <= Stops[i].PathDistance)
+                {
+                    float a = Stops[i - 1].PathDistance, b = Stops[i].PathDistance;
+                    float t = b > a ? (s - a) / (b - a) : 0f;
+                    t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((t - 0.3f) / 0.4f));
+                    return Mathf.Lerp(Stops[i - 1].ElevationY, Stops[i].ElevationY, t);
+                }
+            }
+            return Stops[Stops.Count - 1].ElevationY;
         }
 
         /// <summary>世界點投影到 path 的累計距離（取最近線段）。</summary>

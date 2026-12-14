@@ -77,13 +77,16 @@ namespace KaohsiungSim.Core
         }
 
 
-        static Texture2D facadeTex;
+        static readonly Texture2D[] facadeTexes = new Texture2D[6];
 
         /// <summary>台灣建築立面貼圖（程序生成）：一格 = 一開間 x 一層樓。
         /// 窗框/深色玻璃/冷氣室外機/陽台欄杆/樓板陰影，repeat 平鋪。</summary>
-        static Texture2D FacadeTexture()
+        // v12 立面多樣化（研究：台灣街屋二丁掛磁磚/鐵窗/陽台/洗石子/玻璃帷幕）：
+        // 0 公寓陽台 1 透天鐵窗 2 二丁掛磁磚 3 玻璃帷幕 4 洗石子老屋 5 現代大樓
+        static Texture2D FacadeTexture(int variant)
         {
-            if (facadeTex != null) return facadeTex;
+            variant = ((variant % 6) + 6) % 6;
+            if (facadeTexes[variant] != null) return facadeTexes[variant];
             const int W = 256, H = 256;
             var px = new Color32[W * H];
             var wall = new Color32(238, 234, 226, 255);
@@ -97,6 +100,8 @@ namespace KaohsiungSim.Core
             for (int i = 0; i < px.Length; i++) px[i] = wall;
             void Rect(int x0, int y0, int x1, int y1, Color32 c)
             {
+                x0 = System.Math.Max(0, x0); y0 = System.Math.Max(0, y0);
+                x1 = System.Math.Min(W, x1); y1 = System.Math.Min(H, y1);
                 for (int y = y0; y < y1; y++)
                     for (int x = x0; x < x1; x++)
                         px[y * W + x] = c;
@@ -114,7 +119,60 @@ namespace KaohsiungSim.Core
             Rect(200, 30, 240, 62, acDark);
             for (int y = 34; y < 60; y += 6) Rect(200, y, 240, y + 2, ac);
             Rect(0, 240, W, 256, slab);              // 上層樓板陰影
-            facadeTex = new Texture2D(W, H, TextureFormat.RGBA32, true)
+            // --- v12 變體覆繪 + 污漬雜訊（確定性）---
+            var rng = new System.Random(1234 + variant * 777);
+            if (variant == 2)
+            {   // 二丁掛：小磁磚格線
+                var grout = new Color32(150, 138, 128, 255);
+                for (int y = 0; y < H; y += 12) Rect(0, y, W, y + 2, grout);
+                for (int y = 0; y < H; y += 12)
+                    for (int x = (y / 12 % 2) * 16; x < W; x += 32) Rect(x, y, x + 2, y + 12, grout);
+                Rect(38, 78, 218, 228, frame); Rect(46, 86, 210, 220, glass);
+                Rect(46, 170, 210, 220, glassHi); Rect(124, 86, 132, 220, frame);
+            }
+            else if (variant == 1)
+            {   // 透天鐵窗：窗外密鐵條 + 凸窗台
+                Rect(30, 70, 226, 236, new Color32(88, 86, 84, 255));
+                Rect(38, 78, 218, 228, glass); Rect(38, 170, 218, 228, glassHi);
+                for (int x = 42; x < 218; x += 14) Rect(x, 74, x + 4, 232, new Color32(60, 60, 62, 255));
+                Rect(34, 148, 222, 156, new Color32(60, 60, 62, 255));
+                Rect(24, 232, 232, 244, slab);
+            }
+            else if (variant == 3)
+            {   // 玻璃帷幕：整面玻璃 + 鋁框格
+                for (int i = 0; i < px.Length; i++) px[i] = new Color32(58, 82, 102, 255);
+                Rect(0, 120, W, 200, new Color32(84, 116, 140, 255));
+                Rect(0, 200, W, 256, new Color32(70, 98, 122, 255));
+                for (int x = 0; x < W; x += 64) Rect(x, 0, x + 5, H, new Color32(170, 175, 180, 255));
+                Rect(0, 0, W, 6, new Color32(170, 175, 180, 255));
+                Rect(0, 250, W, 256, new Color32(120, 124, 128, 255));
+            }
+            else if (variant == 4)
+            {   // 洗石子老屋：小窗 + 木框感 + 污漬
+                Rect(70, 90, 186, 220, new Color32(110, 88, 66, 255));
+                Rect(80, 100, 176, 210, new Color32(66, 74, 72, 255));
+                Rect(124, 100, 132, 210, new Color32(110, 88, 66, 255));
+                for (int i = 0; i < 2600; i++)
+                {
+                    int x = rng.Next(W), y = rng.Next(H);
+                    px[y * W + x] = new Color32(168, 160, 148, 255);
+                }
+            }
+            else if (variant == 5)
+            {   // 現代大樓：大窗 + 深色飾帶
+                Rect(0, 0, W, 26, new Color32(70, 72, 76, 255));
+                Rect(24, 60, 232, 230, new Color32(46, 58, 70, 255));
+                Rect(24, 150, 232, 230, new Color32(78, 102, 124, 255));
+                Rect(124, 60, 132, 230, frame);
+            }
+            // 通用雨漬：窗下深色 streak
+            if (variant != 3)
+                for (int i = 0; i < 26; i++)
+                {
+                    int x = 40 + rng.Next(176), len = 14 + rng.Next(40);
+                    Rect(x, 62, x + 3, 62 + len, new Color32(178, 172, 160, 255));
+                }
+            var facadeTex = new Texture2D(W, H, TextureFormat.RGBA32, true)
             {
                 name = "FacadeTile",
                 wrapMode = TextureWrapMode.Repeat,
@@ -123,22 +181,23 @@ namespace KaohsiungSim.Core
             };
             facadeTex.SetPixels32(px);
             facadeTex.Apply(true, true);
+            facadeTexes[variant] = facadeTex;
             return facadeTex;
         }
 
         /// <summary>建築牆面材質：牆色乘立面貼圖。</summary>
-        public static Material GetFacade(Color color)
+        public static Material GetFacade(Color color, int variant = 0)
         {
             Resolve();
-            string key = "facade_" + ColorUtility.ToHtmlStringRGBA(color);
+            string key = "facade" + variant + "_" + ColorUtility.ToHtmlStringRGBA(color);
             Material m;
             if (Cache.TryGetValue(key, out m) && m != null) return m;
             m = new Material(litShader);
             m.name = "Sim_" + key;
             if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", color);
             if (m.HasProperty("_Color")) m.SetColor("_Color", color);
-            if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", FacadeTexture());
-            if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", FacadeTexture());
+            if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", FacadeTexture(variant));
+            if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", FacadeTexture(variant));
             if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.12f);
             if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 0f);
             m.enableInstancing = true;
@@ -229,7 +288,24 @@ namespace KaohsiungSim.Core
             new Color(0.52f, 0.45f, 0.39f), new Color(0.40f, 0.43f, 0.46f),
             new Color(0.57f, 0.47f, 0.37f), new Color(0.43f, 0.37f, 0.32f),
             new Color(0.50f, 0.53f, 0.50f), new Color(0.60f, 0.55f, 0.48f),
+            new Color(0.72f, 0.55f, 0.44f), // 粉橘二丁掛
+            new Color(0.78f, 0.74f, 0.66f), // 米白
+            new Color(0.55f, 0.62f, 0.68f), // 藍灰
+            new Color(0.66f, 0.60f, 0.52f), new Color(0.48f, 0.52f, 0.44f),
+            new Color(0.74f, 0.68f, 0.58f),
         };
+
+        /// <summary>v12 立面型式：高樓偏玻璃帷幕/現代，低樓透天/磁磚/老屋。</summary>
+        public static int FacadeVariant(string osmId, float heightM)
+        {
+            int h = 0;
+            if (osmId != null)
+                for (int i = 0; i < osmId.Length; i++) h = h * 31 + osmId[i];
+            h &= int.MaxValue;
+            if (heightM >= 45f) return h % 3 == 0 ? 5 : 3;
+            if (heightM >= 24f) return new[] { 0, 5, 3, 0 }[h % 4];
+            return new[] { 1, 2, 0, 4, 1, 2 }[h % 6];
+        }
 
         /// <summary>依 OSM id 雜湊決定牆面色，同一棟每次載入顏色一致。</summary>
         public static Color BuildingWall(string osmId)

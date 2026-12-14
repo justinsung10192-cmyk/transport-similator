@@ -37,9 +37,11 @@ namespace KaohsiungSim.Vehicles
 
         public override void GetDriverView(out Vector3 pos, out Quaternion rot)
         {
-            pos = transform.TransformPoint(new Vector3(-0.75f, 2.05f, 4.55f));
-            rot = transform.rotation;
+            pos = transform.TransformPoint(new Vector3(-0.72f, 2.08f, 4.05f));
+            rot = transform.rotation * Quaternion.Euler(4f, 0f, 0f);
         }
+        public override void SetDriverView(bool driver)
+        { if (model != null) model.SetDriverView(driver); }
 
         public override void Tick(float dt, float throttle, float brake, float steer)
         {
@@ -88,7 +90,7 @@ namespace KaohsiungSim.Vehicles
             transform.position = pos;
 
             if (model != null)
-                model.UpdateVisual(SpeedMps, SteerAngleDeg, DoorAmount, dt);
+                model.UpdateVisual(SpeedMps, SteerAngleDeg, DoorAmount, dt, TurnSignal);
             DetectHarshBrake(dt);
         }
     }
