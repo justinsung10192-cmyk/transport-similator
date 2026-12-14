@@ -48,6 +48,8 @@ namespace KaohsiungSim.App
         float tripStartTime;
         // v12 玩法計分
         int fareRevenue, harshCount, signalViolations, hornCount;
+        int redLightViolations; // v22 闖紅燈違規
+        float lastRedLightTime = -100f;
         int turnSignal; float signalTimer, lastHeading, headingAccum;
         bool paused;
         float stopErrorSum; int stopErrorCount;
@@ -295,6 +297,7 @@ namespace KaohsiungSim.App
             announcedTarget = -1;
             totalBoarded = 0;
             fareRevenue = 0; harshCount = 0; signalViolations = 0; hornCount = 0;
+            redLightViolations = 0; lastRedLightTime = -100f;
             passCount = 0; qrCount = 0; lockedCount = 0; seniorCount = 0;
             twoZoneCount = 0; seniorPointsTotal = 0;
             delayAbsSum = 0f; delaySamples = 0; onTimeCount = 0;
@@ -676,7 +679,7 @@ namespace KaohsiungSim.App
             float avgDelay = delaySamples > 0 ? delayAbsSum / delaySamples : 0f;
             float score = 100f
                 - tracker.MissedCount * 6f - harshCount * 2.5f
-                - signalViolations * 2f - atp * 3f
+                - signalViolations * 2f - redLightViolations * 5f - atp * 3f
                 - Mathf.Max(0f, 80f - npc.AverageSatisfaction) * 0.35f
                 - Mathf.Min(15f, avgErr * 0.8f)
                 - Mathf.Min(12f, avgDelay / 30f); // v13 時刻表準點
@@ -700,6 +703,7 @@ namespace KaohsiungSim.App
                     ? Mathf.RoundToInt(100f * onTimeCount / delaySamples) : 100)
                 + "%（平均誤差 " + Mathf.RoundToInt(avgDelay) + " 秒）\n"
                 + "急煞 " + harshCount + " 次・方向燈違規 " + signalViolations
+                + " 次・闖紅燈 " + redLightViolations
                 + " 次" + (atp > 0 ? "・ATP 介入 " + atp + " 次" : "") + "\n"
                 + "平均停車誤差：" + avgErr.ToString("0.0") + " m\n"
                 + "行程時間：" + minutes.ToString("0.0") + " 分鐘";
@@ -764,6 +768,32 @@ namespace KaohsiungSim.App
                     headingAccum = 0f;
                 }
                 lastHeading = busCtl.HeadingDeg;
+            }
+            // v22 闖紅燈偵測（公車）：同軸向相位紅燈時以 >3m/s 通過號誌點
+            // 10m 內計違規（20 秒冷卻防同一路口重複計）。號誌點為路口角落
+            // 近似、全圖同相位同步，屬遊戲評分近似、非執法判定。
+            if (busCtl != null && Mathf.Abs(vehicle.SpeedMps) > 3f
+                && Time.time - lastRedLightTime > 20f)
+            {
+                Vector3 fwd = vehicle.transform.forward;
+                int axisPhase = Mathf.Abs(fwd.x) >= Mathf.Abs(fwd.z) ? 0 : 1;
+                if (SignalCycle.StateAt(axisPhase, Time.time) == 0)
+                {
+                    Vector2 vp = new Vector2(vehicle.transform.position.x,
+                                             vehicle.transform.position.z);
+                    foreach (SignalCycle.SignalSpot spot in SignalCycle.Spots)
+                    {
+                        if (spot.Phase != axisPhase) continue;
+                        if (Vector2.Distance(spot.Pos, vp) < 10f)
+                        {
+                            redLightViolations++;
+                            lastRedLightTime = Time.time;
+                            hud.ShowSubtitle("闖紅燈！違規 " + redLightViolations + " 次", 3f);
+                            Debug.Log("[Violation] 闖紅燈 count=" + redLightViolations);
+                            break;
+                        }
+                    }
+                }
             }
             if (state == State.Summary) return;
 
