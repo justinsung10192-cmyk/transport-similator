@@ -114,3 +114,20 @@ v67 修復 50MiB 更新下限，但跳過 v67 的 v65/v66 用戶會直接被
 - 發布 v68 前必做：universal 定版後以 make_slim_apk.sh
   重產 slim，再產生 manifest。本輪未動建置/發布（主對話
   重打包進行中），真機未驗證。
+
+## 14:03 輪次：v68 已發布確認 + v69 雙包發布管線
+- 查證：線上 manifest（Cloudflare /update/version.json）已為
+  68/7.7、61,315,960B、sha256 4e7a0908… 與本機 universal 一致；
+  slim（32,115,100B、79c97e0c…）新鮮度 PASS。slim 未上 Release、
+  manifest 無 apkVariants——屬預期：v68 用戶不需再裝 v68，
+  分段瘦身自 v69 manifest 起對 v68+ 客戶端生效。
+- 新增 `tools/release_dual_package.sh <code> <name> <notes> [--dry-run]`：
+  一條指令串 universal 閘門（雙架構+>50MiB）→ 重產 slim →
+  新鮮度 → slim arm64 閘門 → 雙包 manifest（variants slim min=68），
+  fail-closed；非 dry-run 拒絕 code<69。印出不可換序的發布步驟
+  （兩包先上 Release、確認可下載、才發布 manifest）。
+- 驗證：以 v68 兩包 dry-run 全程 PASS，產出 slim sha256 與現行
+  slim 完全相同（79c97e0c…，管線可重現）；負向：v68 非 dry-run
+  正確拒絕、v69 universal 缺失正確拒絕；現行 version.json 未動。
+- 待真機：v68 手動覆蓋安裝後，遊戲內更新安裝 intent（下版驗證）、
+  觸控/幀率/廣播。未打包新版、未發布。

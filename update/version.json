@@ -1,18 +1,18 @@
 {
-  "versionCode": 69,
-  "versionName": "7.8",
-  "apkUrl": "https://github.com/justinsung10192-cmyk/transport-similator/releases/download/v69/KaohsiungSim-universal-v69.apk",
-  "notes": "v69 馬路精細化：台灣道路斷面（主幹道中央分隔島、快慢車道分隔線、慢車道、路緣紅黃線、機車待轉格、車道方向箭頭、輪跡磨耗）。v68 以上用戶自動下載約32MB瘦身包，舊版約61MB；首次另下載資料包約26MB，之後只更新有變的包",
-  "publishedAt": "2026-12-15T06:59:42.364612+00:00",
-  "apkSha256": "c4eb7a616efd339bb1d00e6baf6ed40646a685019073894b70838315351aea3d",
-  "apkSizeBytes": 61320056,
+  "versionCode": 70,
+  "versionName": "7.9",
+  "apkUrl": "https://github.com/justinsung10192-cmyk/transport-similator/releases/download/v70/KaohsiungSim-universal-v70.apk",
+  "notes": "v70 台灣版交通號誌：橫式燈箱+遮光罩、小綠人倒數、近側右角桿",
+  "publishedAt": "2026-12-15T07:59:11.463880+00:00",
+  "apkSha256": "88177996aeb206fe0511e90f4e5cef9166256dab35d1dcabed2c0c46f3d14369",
+  "apkSizeBytes": 61336440,
   "apkVariants": [
     {
       "id": "slim",
       "minClientVersionCode": 68,
-      "apkUrl": "https://github.com/justinsung10192-cmyk/transport-similator/releases/download/v69/KaohsiungSim-slim-v69.apk",
-      "apkSha256": "6129c1ef98b3020a7a13b2018b51208c49cf3cc97b85191ec79d0a7322e608f6",
-      "apkSizeBytes": 32115100
+      "apkUrl": "https://github.com/justinsung10192-cmyk/transport-similator/releases/download/v70/KaohsiungSim-slim-v70.apk",
+      "apkSha256": "1eb792ecb60358c9e1d496d39a86d6f7e99a161d1383248c164f4bbed528943c",
+      "apkSizeBytes": 32123292
     }
   ],
   "dataPacks": [

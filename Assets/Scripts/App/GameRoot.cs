@@ -93,7 +93,9 @@ namespace KaohsiungSim.App
             bool landmarkShots = System.Array.IndexOf(
                 System.Environment.GetCommandLineArgs(), "-landmarkshots") >= 0
                 || System.Array.IndexOf(
-                System.Environment.GetCommandLineArgs(), "-stationshots") >= 0;
+                System.Environment.GetCommandLineArgs(), "-stationshots") >= 0
+                || System.Array.IndexOf(
+                System.Environment.GetCommandLineArgs(), "-signalshots") >= 0;
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(),
                     "-selftest-nomap") < 0)
                 map.Initialize(landmarkShots ? 2
@@ -107,6 +109,7 @@ namespace KaohsiungSim.App
             StartCoroutine(LoadRoutes());
             StartCoroutine(SelfTestIfRequested());
             StartCoroutine(LandmarkShotsIfRequested());
+            StartCoroutine(SignalShotsIfRequested());
             }
             catch (System.Exception e)
             {
@@ -354,6 +357,82 @@ namespace KaohsiungSim.App
             }
             System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "done.txt"),
                 "landmarkshots done tiles=" + map.LoadedTileCount + "\n");
+            Application.Quit();
+        }
+
+        /// <summary>
+        /// v70 本機自測：-signalshots &lt;輸出目錄&gt; 號誌近景。聚焦高雄
+        /// 車站周邊，等 tile 建置後取最近號誌點，依臂方向推導車行燈
+        /// （來車視角）與行人燈（斑馬線對側）機位；行人燈拍兩張間隔
+        /// 2 秒驗倒數遞減。一般玩家不帶參數不受影響。
+        /// </summary>
+        IEnumerator SignalShotsIfRequested()
+        {
+            string[] args = System.Environment.GetCommandLineArgs();
+            int idx = System.Array.IndexOf(args, "-signalshots");
+            if (idx < 0 || idx + 1 >= args.Length) yield break;
+            string dir = args[idx + 1];
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = 30;
+            System.IO.Directory.CreateDirectory(dir);
+            float waited = 0f;
+            while (state != State.Menu && waited < 120f)
+            {
+                waited += Time.deltaTime;
+                yield return null;
+            }
+            menu.Hide();
+            hud.Hide();
+            shotCamActive = true;
+            Vector3 focus = new Vector3(47f, 0f, -300f); // 中山路×建國路一帶
+            map.SetFocusPosition(focus);
+            map.Refresh(true);
+            yield return new WaitForSeconds(12f); // 等分塊串流建置+號誌登記
+            SignalCycle.SignalSpot best = default(SignalCycle.SignalSpot);
+            float bestDist = float.MaxValue;
+            foreach (SignalCycle.SignalSpot s in SignalCycle.Spots)
+            {
+                float d = Vector2.Distance(s.Pos,
+                    new Vector2(focus.x, focus.z));
+                if (d < bestDist) { bestDist = d; best = s; }
+            }
+            Debug.Log("[SignalShots] spots=" + SignalCycle.Spots.Count
+                      + " nearest=" + best.Pos + " phase=" + best.Phase
+                      + " dir=" + best.Dir + " dist=" + bestDist.ToString("0.0"));
+            if (bestDist == float.MaxValue)
+            {
+                System.IO.File.WriteAllText(
+                    System.IO.Path.Combine(dir, "done.txt"), "no spots\n");
+                Application.Quit();
+                yield break;
+            }
+            Vector2 perp = new Vector2(best.Dir.y, -best.Dir.x);
+            // 車行燈：來車道上（+Dir 外側）看右角桿+懸臂橫式燈箱
+            Vector2 vehCam = best.Pos + best.Dir * 14f + perp * 2f;
+            Vector2 vehTgt = best.Pos + perp * 4f;
+            shotCamPos = new Vector3(vehCam.x, 2.6f, vehCam.y);
+            shotCamTarget = new Vector3(vehTgt.x, 4.8f, vehTgt.y);
+            yield return new WaitForSeconds(1f);
+            System.IO.File.WriteAllText(
+                System.IO.Path.Combine(dir, "signal_vehicle.ready"), "1");
+            yield return new WaitForSeconds(2f);
+            // 行人燈：斑馬線對側（+perp）近看小綠人+倒數，兩張間隔 2s
+            Vector2 pedCam = best.Pos + perp * 4.5f - best.Dir * 0.5f;
+            shotCamPos = new Vector3(pedCam.x, 2.2f, pedCam.y);
+            shotCamTarget = new Vector3(best.Pos.x, 2.75f, best.Pos.y);
+            yield return new WaitForSeconds(1f);
+            Debug.Log("[SignalShots] ped1 countdown="
+                      + SignalTimingLogic.PedCountdownAt(best.Phase, Time.time));
+            System.IO.File.WriteAllText(
+                System.IO.Path.Combine(dir, "signal_ped1.ready"), "1");
+            yield return new WaitForSeconds(3f); // 外部截圖 2s + 倒數遞減
+            Debug.Log("[SignalShots] ped2 countdown="
+                      + SignalTimingLogic.PedCountdownAt(best.Phase, Time.time));
+            System.IO.File.WriteAllText(
+                System.IO.Path.Combine(dir, "signal_ped2.ready"), "1");
+            yield return new WaitForSeconds(2f);
+            System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "done.txt"),
+                "signalshots done tiles=" + map.LoadedTileCount + "\n");
             Application.Quit();
         }
 

@@ -814,38 +814,148 @@ namespace KaohsiungSim.MapStreaming
                             }
                         }
                     }
-                    // v12 號誌桿（路口右側、燈面朝來車；位置近似非實測）
+                    // v70 台灣版號誌（橫式燈箱+懸臂+遮光罩+行人小綠人倒數，
+                    // 見 BuildTaiwanSignal；位置近似非逐路口實測）
                     if (budget.Signals < 40)
                     {
-                        Vector2 sp = arm.Node + arm.Dir * (offset + 1.2f)
-                                     + perp * (arm.Width * 0.5f + 0.9f);
-                        MeshBuilder pole = getBucket("signal_pole",
-                            new Color(0.32f, 0.34f, 0.34f), false, 0.4f).Builder;
-                        pole.AddCylinder(new Vector3(sp.x, 0f, sp.y), 0.09f, 5.6f, 6);
-                        float syaw = Mathf.Atan2(arm.Dir.x, arm.Dir.y) * Mathf.Rad2Deg;
-                        pole.AddBox(new Vector3(sp.x, 5.05f, sp.y),
-                            new Vector3(0.42f, 1.15f, 0.30f), syaw);
-                        // 三色燈（朝 -Dir 來車面）。v19 依臂方向分雙相位桶：
-                        // 東西向臂相位 0、南北向相位 1，同路口橫交方向交替亮燈，
-                        // 週期由 SignalCycle 以共用材質顏色切換（全圖同步近似）。
-                        int phase = Mathf.Abs(arm.Dir.x) >= Mathf.Abs(arm.Dir.y) ? 0 : 1;
-                        SignalCycle.RegisterSpot(sp, phase); // v20 車流停等用
-                        Vector2 face = sp - arm.Dir * 0.18f;
-                        getBucket("signal_red" + phase, SignalCycle.LampColor(phase, 0), false, 0.3f)
-                            .Builder.AddBox(new Vector3(face.x, 5.42f, face.y),
-                                new Vector3(0.24f, 0.24f, 0.08f), syaw);
-                        getBucket("signal_yellow" + phase, SignalCycle.LampColor(phase, 1), false, 0.3f)
-                            .Builder.AddBox(new Vector3(face.x, 5.05f, face.y),
-                                new Vector3(0.24f, 0.24f, 0.08f), syaw);
-                        getBucket("signal_green" + phase, SignalCycle.LampColor(phase, 2), false, 0.3f)
-                            .Builder.AddBox(new Vector3(face.x, 4.68f, face.y),
-                                new Vector3(0.24f, 0.24f, 0.08f), syaw);
+                        BuildTaiwanSignal(arm, offset, perp, getBucket);
                         budget.Signals++;
                     }
                     drawn++;
                 }
             }
             return drawn;
+        }
+
+
+        /// <summary>
+        /// v70 台灣版交通號誌（程序近似、非逐路口實測）：
+        /// - 車行：懸臂伸至來車道上方橫式燈箱（駕駛視角左紅中黃右綠），
+        ///   附背板與遮光罩（上罩+兩側頰板）；桿上另有直式輔助燈箱。
+        ///   燈面朝 +Dir（來車在路口外側沿 -Dir 接近，舊版燈面朝 -Dir
+        ///   等於朝離開路口的車流，本版修正）。
+        /// - 行人：桿下行人燈箱朝斑馬線對側（-perp），小紅人/小綠人
+        ///   人形段（站立/跨步）+ 兩位數七段倒數，材質由 SignalCycle
+        ///   依 SignalTimingLogic 切換（閃爍/倒數）。
+        /// 相位依臂方向分雙相位（東西 0 / 南北 1，全圖同步近似）。
+        /// 成本：倒數 28 段各一材質桶（僅含號誌的 tile），v73 複查
+        /// draw call 時評估。
+        /// </summary>
+        static void BuildTaiwanSignal(RoadArm arm, float offset, Vector2 perp,
+            System.Func<string, Color, bool, float, Bucket> getBucket)
+        {
+            // 桿位：來車近側右角（駕駛朝 -Dir，右手側為 -perp），
+            // 台灣慣例；舊版在 +perp 遠側左邊，近景自測發現後修正
+            Vector2 sp = arm.Node + arm.Dir * (offset + 1.2f)
+                         - perp * (arm.Width * 0.5f + 0.9f);
+            int phase = Mathf.Abs(arm.Dir.x) >= Mathf.Abs(arm.Dir.y) ? 0 : 1;
+            SignalCycle.RegisterSpot(sp, phase, arm.Dir); // v20 車流停等用
+            float syaw = Mathf.Atan2(arm.Dir.x, arm.Dir.y) * Mathf.Rad2Deg;
+            MeshBuilder pole = getBucket("signal_pole",
+                new Color(0.32f, 0.34f, 0.34f), false, 0.4f).Builder;
+            MeshBuilder housing = getBucket("signal_housing",
+                new Color(0.13f, 0.13f, 0.14f), false, 0.4f).Builder;
+            pole.AddCylinder(new Vector3(sp.x, 0f, sp.y), 0.10f, 6.3f, 6);
+            pole.AddBox(new Vector3(sp.x, 0.25f, sp.y),
+                new Vector3(0.42f, 0.5f, 0.42f), syaw); // 基座
+
+            string[] lampNames = { "signal_red", "signal_yellow", "signal_green" };
+            // 懸臂：由右角桿頂伸至來車道（-perp 半幅）上方，長約 0.28w+0.9
+            Vector2 hc = arm.Node + arm.Dir * (offset + 1.2f)
+                         - perp * (arm.Width * 0.22f);
+            pole.AddBeam(new Vector3(sp.x, 6.1f, sp.y),
+                         new Vector3(hc.x, 6.1f, hc.y), 0.14f);
+            pole.AddBeam(new Vector3(hc.x, 6.1f, hc.y),
+                         new Vector3(hc.x, 5.82f, hc.y), 0.09f); // 吊桿
+            // 橫式燈箱 + 背板（燈面朝 +Dir 來車）
+            housing.AddBox(new Vector3(hc.x, 5.55f, hc.y),
+                new Vector3(1.34f, 0.44f, 0.34f), syaw);
+            Vector2 back = hc - arm.Dir * 0.18f;
+            housing.AddBox(new Vector3(back.x, 5.55f, back.y),
+                new Vector3(1.46f, 0.56f, 0.04f), syaw);
+            // 駕駛視角左=perp 側：紅(+0.44) 黃(0) 綠(-0.44)
+            float[] lampOff = { 0.44f, 0f, -0.44f };
+            for (int l = 0; l < 3; l++)
+            {
+                Vector2 lp = hc + perp * lampOff[l] + arm.Dir * 0.19f;
+                getBucket(lampNames[l] + phase, SignalCycle.LampColor(phase, l),
+                          false, 0.3f).Builder.AddBox(
+                    new Vector3(lp.x, 5.55f, lp.y),
+                    new Vector3(0.30f, 0.30f, 0.07f), syaw);
+                // 遮光罩：上罩 + 兩側頰板（朝來車伸出）
+                Vector2 visor = hc + perp * lampOff[l] + arm.Dir * 0.32f;
+                housing.AddBox(new Vector3(visor.x, 5.76f, visor.y),
+                    new Vector3(0.38f, 0.05f, 0.36f), syaw);
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    Vector2 cheek = visor + perp * (0.17f * side);
+                    housing.AddBox(new Vector3(cheek.x, 5.55f, cheek.y),
+                        new Vector3(0.04f, 0.36f, 0.34f), syaw);
+                }
+            }
+            // 直式輔助燈箱（桿上，燈面同朝 +Dir；舊版朝向錯誤一併修正）
+            housing.AddBox(new Vector3(sp.x, 4.55f, sp.y),
+                new Vector3(0.42f, 1.18f, 0.30f), syaw);
+            float[] lampY = { 4.92f, 4.55f, 4.18f };
+            for (int l = 0; l < 3; l++)
+            {
+                Vector2 lp = sp + arm.Dir * 0.17f;
+                getBucket(lampNames[l] + phase, SignalCycle.LampColor(phase, l),
+                          false, 0.3f).Builder.AddBox(
+                    new Vector3(lp.x, lampY[l], lp.y),
+                    new Vector3(0.26f, 0.26f, 0.07f), syaw);
+                Vector2 visor = sp + arm.Dir * 0.28f;
+                housing.AddBox(new Vector3(visor.x, lampY[l] + 0.17f, visor.y),
+                    new Vector3(0.34f, 0.05f, 0.30f), syaw);
+            }
+
+            // 行人燈箱：朝斑馬線對側（+perp，給對側等待行人看），
+            // 小紅人/小綠人 + 倒數。觀者在 +perp 側朝 -perp 看，
+            // 觀者左 = -Dir，故 u 沿 Dir 時左側為負（下方座標已鏡像）
+            Vector2 pc = sp + perp * 0.30f;
+            housing.AddBox(new Vector3(pc.x, 2.75f, pc.y),
+                new Vector3(0.22f, 0.62f, 1.04f), syaw);
+            Vector2 face = pc + perp * 0.13f;
+            // 燈箱平面座標：u 沿 Dir（觀者左=-Dir）、v 垂直
+            System.Action<MeshBuilder, float, float, float, float> segBox =
+                (b, u, v, w, h) =>
+                {
+                    Vector2 c = face + arm.Dir * u;
+                    b.AddBox(new Vector3(c.x, 2.75f + v, c.y),
+                             new Vector3(0.05f, h, w), syaw);
+                };
+            // 小紅人（觀者左，u=-0.32）：站立人形
+            MeshBuilder pedRed = getBucket("signal_ped_red" + phase,
+                SignalCycle.PedLampColor(phase, 0), false, 0.3f).Builder;
+            segBox(pedRed, -0.32f, 0.20f, 0.11f, 0.11f);         // 頭
+            segBox(pedRed, -0.32f, 0.02f, 0.10f, 0.24f);         // 軀幹
+            segBox(pedRed, -0.275f, -0.20f, 0.05f, 0.22f);       // 左腿
+            segBox(pedRed, -0.365f, -0.20f, 0.05f, 0.22f);       // 右腿
+            // 小綠人（u=-0.08）：跨步人形（前後腿錯開近似行走）
+            MeshBuilder pedGreen = getBucket("signal_ped_green" + phase,
+                SignalCycle.PedLampColor(phase, 1), false, 0.3f).Builder;
+            segBox(pedGreen, -0.10f, 0.20f, 0.11f, 0.11f);       // 頭
+            segBox(pedGreen, -0.08f, 0.02f, 0.10f, 0.24f);       // 軀幹
+            segBox(pedGreen, -0.16f, -0.18f, 0.05f, 0.24f);      // 前腿
+            segBox(pedGreen, 0.01f, -0.20f, 0.05f, 0.22f);       // 後腿
+            segBox(pedGreen, -0.17f, 0.04f, 0.04f, 0.18f);       // 擺臂
+            // 兩位數七段倒數（觀者右側：十位 u=+0.16、個位 u=+0.38）
+            // 段序 a b c d e f g（SignalTimingLogic.SevenSegmentMask）；
+            // b/c 為觀者右段（u 較大）、e/f 為觀者左段（u 較小）
+            float[] segU = { 0f, 0.075f, 0.075f, 0f, -0.075f, -0.075f, 0f };
+            float[] segV = { 0.15f, 0.075f, -0.075f, -0.15f, -0.075f, 0.075f, 0f };
+            float[] digitU = { 0.16f, 0.38f };
+            for (int d = 0; d < 2; d++)
+                for (int sg = 0; sg < 7; sg++)
+                {
+                    bool horiz = sg == 0 || sg == 3 || sg == 6;
+                    MeshBuilder b = getBucket(
+                        "signal_cd" + phase + "_" + d + "_" + sg,
+                        SignalCycle.CountdownSegColor(phase, d, sg),
+                        false, 0.3f).Builder;
+                    segBox(b, digitU[d] + segU[sg], segV[sg],
+                           horiz ? 0.15f : 0.035f, horiz ? 0.035f : 0.15f);
+                }
         }
 
         static void BuildBuilding(TileFeature f,
