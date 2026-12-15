@@ -72,7 +72,25 @@ public static class UpdateIntegrityTest
             Check("not-apk", UpdateIntegrity.VerifyApkFile(
                 html, null, 0) != null);
 
-            // 6. 檔案不存在不丟例外
+            // 6. v67 瘦身迴歸：v66 實際大小 32,102,812B（<舊 50MB 下限）
+            //    帶精確大小+雜湊必須通過；更小的包同理以 manifest 為準，
+            //    但無大小資訊的舊 manifest 小檔仍擋下。
+            string slim = WriteFakeApk(dir, "slim.apk", 32102812L, true);
+            string slimSha;
+            using (var fs = File.OpenRead(slim))
+                slimSha = UpdateIntegrity.Sha256Hex(fs);
+            Check("slim-v66-size", UpdateIntegrity.VerifyApkFile(
+                slim, slimSha, 32102812L) == null);
+            string tiny = WriteFakeApk(dir, "tiny.apk", 2L * 1024 * 1024, true);
+            string tinySha;
+            using (var fs = File.OpenRead(tiny))
+                tinySha = UpdateIntegrity.Sha256Hex(fs);
+            Check("manifest-size-authoritative",
+                UpdateIntegrity.VerifyApkFile(
+                    tiny, tinySha, 2L * 1024 * 1024) == null
+                && UpdateIntegrity.VerifyApkFile(tiny, null, 0) != null);
+
+            // 7. 檔案不存在不丟例外
             Check("missing", UpdateIntegrity.VerifyApkFile(
                 Path.Combine(dir, "nope.apk"), sha, size) != null);
 

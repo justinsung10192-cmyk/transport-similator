@@ -5,7 +5,9 @@
 需要對「實際要發布的那個檔案」再驗一次，避免拿錯舊包/半成品發布。
 檢查：zip 完整性、必要條目（dex、arm64 libil2cpp/libunity、manifest）、
 禁止條目（x86_64、內建 MapTiles/Models/GLB/廣播音檔）、
-可選 --expect-size / --expect-sha256 與 version.json 對照。
+可選 --expect-size / --expect-sha256 與 version.json 對照；
+--min-size-bytes 供 v67 過渡包用（舊版更新驗證下限 50MiB，
+瘦身包須先以 >50MiB 過渡一版，舊用戶才裝得進修復版）。
 
 用法：
   python3 tools/verify_apk_package.py Builds/Android/KaohsiungSim-arm64-v66.apk
@@ -32,13 +34,18 @@ FORBIDDEN_PREFIXES = (
 FORBIDDEN_SUFFIXES = (".glb", ".mp3", ".wav", ".ogg", ".m4a")
 
 
-def audit(apk: str, expect_size=None, expect_sha256=None):
+def audit(apk: str, expect_size=None, expect_sha256=None,
+          min_size_bytes=None):
     errors = []
     if not os.path.isfile(apk):
         return [f"APK 不存在：{apk}"]
     size = os.path.getsize(apk)
     if size == 0:
         errors.append("APK 大小為 0")
+    if min_size_bytes is not None and size <= min_size_bytes:
+        errors.append(
+            f"APK {size} bytes 未超過下限 {min_size_bytes}："
+            "舊版更新驗證（50MiB 下限）會誤判不完整")
     if expect_size is not None and size != expect_size:
         errors.append(f"大小不符：實際 {size}，預期 {expect_size}")
     if expect_sha256:
@@ -75,8 +82,10 @@ def main() -> int:
     ap.add_argument("apk")
     ap.add_argument("--expect-size", type=int)
     ap.add_argument("--expect-sha256")
+    ap.add_argument("--min-size-bytes", type=int)
     args = ap.parse_args()
-    errors = audit(args.apk, args.expect_size, args.expect_sha256)
+    errors = audit(args.apk, args.expect_size, args.expect_sha256,
+                   args.min_size_bytes)
     if errors:
         for e in errors[:30]:
             print(f"FAIL: {e}")

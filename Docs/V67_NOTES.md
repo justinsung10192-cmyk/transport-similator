@@ -34,3 +34,25 @@ models 包下載完也要下次啟動才換 GLB（V66_NOTES 已知限制）。
   本 session 維持程序版（設計如此，避免重疊）。
 - 未打包 APK：與下一批變更同批發布 v67（versionCode 67），
   發布時同步 GitHub Release + update/version.json。
+
+## 12:18 輪次：修復瘦身後遊戲內更新必失敗（重大回歸）
+- 根因：`UpdateIntegrity.MinApkBytes` 仍為 50MiB，v66 APK 瘦身至
+  32,102,812B 後，任何舊版遊戲內下載 v66/v67 都會在驗證階段被
+  誤判「下載檔案不完整」重試 3 次後失敗——自動更新實際已斷。
+- 修復：manifest 有精確 `apkSizeBytes` 時以大小+SHA-256 為準、
+  不套下限；下限只用於無大小資訊的舊 manifest 並降至 10MiB。
+  下載畫面總大小/百分比改用 manifest 大小（刪寫死「約 100 MB」，
+  無 Content-Length 也能顯示真實百分比）。
+- 閘門：`pack_preflight.py` 新增 MinApkBytes <=16MiB 檢查；
+  `verify_apk_package.py` 新增 `--min-size-bytes`。
+- 驗證：update_integrity_test 全 PASS（新增 slim-v66-size 以
+  32,102,812B 精確大小+雜湊通過、manifest-size-authoritative）；
+  pack_preflight_test 全 PASS（含 50MiB 回歸案例）；
+  verify_apk_package_test 全 PASS；check_csharp PASS。
+  v66 APK 以 --min-size-bytes 52428800 驗證正確 FAIL（證明閘門有效）。
+- **發布注意（過渡包）**：已安裝的 v65/v66 內含舊 50MiB 下限，
+  v67 若維持 ~32MB，舊用戶遊戲內仍裝不進修復版。v67 必須做
+  >50MiB 過渡包（例如暫時內建 audio/map 資產，發布前以
+  `verify_apk_package.py <apk> --min-size-bytes 52428800` 驗證），
+  或請使用者手動下載安裝 v67 一次；v68 起可再瘦身。
+  未打包、未發布；真機更新流程未驗證。

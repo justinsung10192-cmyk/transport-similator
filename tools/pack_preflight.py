@@ -7,6 +7,8 @@
 2. staging 排除資產與 DataPackPaths 內建常數不一致 -> 舊站重疊
    或永遠無聲（見 Docs/APK_SLIMMING.md 階段 3/4）。
 3. 排除內建地圖磚但 RequiredPackGate 不在 -> 首開無地圖駕駛。
+4. UpdateIntegrity.MinApkBytes 下限高於瘦身後 APK（v66 32MB）->
+   遊戲內更新把正常包誤判不完整、永遠裝不了（v67 修復）。
 
 用法（pack 腳本呼叫）：
   python3 tools/pack_preflight.py --version-code 66 --version-name 7.5 \
@@ -39,6 +41,7 @@ def check(version_code, version_name, exclude_maptiles, exclude_models,
             "update_checker": read("Assets/Scripts/UI/UpdateChecker.cs"),
             "datapack_paths": read("Assets/Scripts/Core/DataPackPaths.cs"),
             "gate": read("Assets/Scripts/Content/RequiredPackGate.cs"),
+            "update_integrity": read("Assets/Scripts/Core/UpdateIntegrity.cs"),
         }
     errors = []
 
@@ -81,6 +84,15 @@ def check(version_code, version_name, exclude_maptiles, exclude_models,
     if exclude_maptiles and "RequiredPackGate" not in sources["gate"]:
         errors.append("排除內建 MapTiles 但 RequiredPackGate.cs 不存在"
                       "（首開可能無地圖駕駛）")
+
+    ui_src = sources.get("update_integrity", "")
+    m = re.search(r"MinApkBytes\s*=\s*(\d+)L\s*\*\s*1024\s*\*\s*1024\s*;", ui_src)
+    if m is None:
+        errors.append("UpdateIntegrity.MinApkBytes 找不到（fail-closed）")
+    elif int(m.group(1)) > 16:
+        errors.append(
+            f"MinApkBytes={m.group(1)}MiB 過高：瘦身後 APK 約 31MiB，"
+            "下限須 <=16MiB，否則遊戲內更新誤判不完整")
     return errors
 
 

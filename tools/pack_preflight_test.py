@@ -7,8 +7,11 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import pack_preflight as pp
 
 
-def sources(code=66, name="7.5", model=True, audio=True, gate=True):
+def sources(code=66, name="7.5", model=True, audio=True, gate=True,
+            min_apk_mib=10):
     return {
+        "update_integrity":
+            f"public const long MinApkBytes = {min_apk_mib}L * 1024 * 1024;",
         "update_checker": (f"public const int CurrentVersionCode = {code};\n"
                            f'public const string CurrentVersionName = "{name}";'),
         "datapack_paths": (
@@ -41,6 +44,8 @@ CASES = [
     ("常數缺失 fail-closed", dict(exclude_maptiles=True),
      {"update_checker": sources()["update_checker"],
       "datapack_paths": "", "gate": "RequiredPackGate"}, False),
+    ("MinApkBytes=50MiB 擋瘦身包（v67 回歸）", dict(exclude_maptiles=True),
+     sources(min_apk_mib=50), False),
 ]
 
 

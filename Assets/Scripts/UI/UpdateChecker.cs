@@ -150,11 +150,22 @@ namespace KaohsiungSim.UI
                         }
                         float mb = bytes / 1048576f;
                         float speed = now > start ? mb / (now - start) : 0f;
-                        string pct = req.downloadProgress > 0.001f
-                            ? Mathf.RoundToInt(req.downloadProgress * 100f) + "%"
+                        // v67：總大小以 manifest apkSizeBytes 為準
+                        // （v66 瘦身後約 31MB，舊文案寫死約 100MB 誤導）；
+                        // 無 Content-Length 時也能算出真實百分比。
+                        float progress = req.downloadProgress;
+                        if (progress <= 0.001f && apkSizeBytes > 0)
+                            progress = Mathf.Clamp01(
+                                (float)bytes / apkSizeBytes);
+                        string pct = progress > 0.001f
+                            ? Mathf.RoundToInt(progress * 100f) + "%"
                             : "連線中";
+                        string total = apkSizeBytes > 0
+                            ? " / " + (apkSizeBytes / 1048576f)
+                                .ToString("0.0")
+                            : "";
                         bodyLabel.text = "下載更新中… " + pct
-                            + "\n已下載 " + mb.ToString("0.0") + " MB（約 100 MB，"
+                            + "\n已下載 " + mb.ToString("0.0") + total + " MB（"
                             + speed.ToString("0.0") + " MB/s）"
                             + (attempt > 1 ? "\n第 " + attempt + " 次嘗試" : "")
                             + "\n請勿關閉遊戲";
@@ -165,7 +176,7 @@ namespace KaohsiungSim.UI
                 }
                 if (error == null)
                 {
-                    // v55 驗證下載完整：>50MB、PK 開頭，且 manifest
+                    // v55 驗證下載完整：PK 開頭，且 manifest
                     // 有帶 apkSha256/apkSizeBytes 時逐位元組比對，
                     // 避免把錯誤頁/截斷檔送安裝器才失敗。
                     bodyLabel.text = "下載完成，驗證檔案中…";

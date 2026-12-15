@@ -27,6 +27,10 @@ def main():
                       audit(good, os.path.getsize(good), sha) == []))
         cases.append(("wrong sha fails", audit(good, None, "0" * 64) != []))
         cases.append(("wrong size fails", audit(good, 123) != []))
+        cases.append(("below min-size fails (v67 bootstrap gate)",
+                      audit(good, min_size_bytes=50 * 1024 * 1024) != []))
+        cases.append(("above min-size passes",
+                      audit(good, min_size_bytes=16) == []))
 
         missing = os.path.join(d, "missing.apk")
         make_apk(missing, [n for n in REQUIRED if "libil2cpp" not in n])
