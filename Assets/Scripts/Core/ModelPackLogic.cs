@@ -37,8 +37,15 @@ namespace KaohsiungSim.Core
     /// LandmarkBuilder 建 tile 時若快照已存在以快照為準，避免
     /// models 包在 session 中途裝好後兩邊判斷不一致
     /// （程序版已建 + GLB 又載入 = 重疊；或程序版略過 + GLB
-    /// 本 session 不會載 = 舊站消失）。包中途裝好時 GLB 下次
-    /// 啟動才出現，屬可接受的增量更新語意。
+    /// 本 session 不會載 = 舊站消失）。
+    ///
+    /// v67：首開 models 包在 session 中途裝好時，MeshyOldStation
+    /// 輪詢偵測後呼叫 RefreshGlbExpected 把快照升級為有 GLB，
+    /// 之後建的 tile 不再建程序版、GLB 同 session 出現，不必
+    /// 重啟。升級僅在程序版尚未建入 tile 時允許；程序版已建
+    /// 則維持原語意（GLB 下次啟動接手），永不重疊。GLB 載入
+    /// 失敗時 RevertGlbExpected 退回程序版判斷，之後重建的
+    /// tile 會補建程序版，舊站不消失。
     /// </summary>
     public static class ModelPackSession
     {
@@ -47,6 +54,9 @@ namespace KaohsiungSim.Core
 
         /// <summary>程序版舊站是否已建入 tile mesh（建後不可移除）。</summary>
         public static bool ProceduralOldStationBuilt { get; private set; }
+
+        /// <summary>GLB 是否已成功載入本 session。</summary>
+        public static bool GlbLoadedThisSession { get; private set; }
 
         public static void SnapshotGlbExpected(
             bool downloadedModelExists, bool builtInModelIncluded)
@@ -72,6 +82,40 @@ namespace KaohsiungSim.Core
             ProceduralOldStationBuilt = true;
         }
 
+        public static void MarkGlbLoaded()
+        {
+            GlbLoadedThisSession = true;
+            GlbExpectedThisSession = true;
+        }
+
+        /// <summary>models 包 session 中途裝好後升級快照：
+        /// 程序版尚未建入 tile 且來源決策有 GLB 時，把
+        /// GlbExpectedThisSession 升為 true 並回傳 true
+        /// （呼叫端應立即載入 GLB）；程序版已建或仍無 GLB
+        /// 回傳 false，維持原判斷。</summary>
+        public static bool RefreshGlbExpected(
+            bool downloadedModelExists, bool builtInModelIncluded)
+        {
+            if (ProceduralOldStationBuilt) return false;
+            if (GlbLoadedThisSession) return false;
+            if (ModelPackLogic.Decide(
+                    downloadedModelExists, builtInModelIncluded)
+                == OldStationSource.ProceduralFallback)
+                return false;
+            GlbExpectedThisSession = true;
+            return true;
+        }
+
+        /// <summary>GLB 載入失敗退回：快照改回無 GLB，之後
+        /// 建/重建的 tile 補建程序版。GLB 已載入或程序版
+        /// 已建時不動（無需退回）。</summary>
+        public static void RevertGlbExpected()
+        {
+            if (GlbLoadedThisSession) return;
+            if (ProceduralOldStationBuilt) return;
+            GlbExpectedThisSession = false;
+        }
+
         /// <summary>MeshyOldStation 載入前用：程序版已建則不載 GLB，
         /// 避免重疊（GLB 下次啟動、tile 重建時再接手）。</summary>
         public static bool ShouldLoadGlb(
@@ -88,6 +132,7 @@ namespace KaohsiungSim.Core
         {
             GlbExpectedThisSession = null;
             ProceduralOldStationBuilt = false;
+            GlbLoadedThisSession = false;
         }
     }
 }

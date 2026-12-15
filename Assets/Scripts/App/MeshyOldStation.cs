@@ -31,23 +31,84 @@ namespace KaohsiungSim.App
             if (!ModelPackSession.ShouldLoadGlb(hasDownloaded,
                     DataPackPaths.BuiltInOldStationModelIncluded))
             {
-                Debug.Log("[MeshyOldStation] 本 session 用程序版舊站"
+                Debug.Log("[MeshyOldStation] 暫用程序版舊站"
                     + "（downloaded=" + hasDownloaded
                     + " builtIn=" + DataPackPaths.BuiltInOldStationModelIncluded
                     + " proceduralBuilt="
                     + ModelPackSession.ProceduralOldStationBuilt + "）");
+                // v67：首開 models 包可能在本 session 中途裝好；
+                // 程序版尚未建入 tile 前偵測到就同 session 換 GLB。
+                if (!hasDownloaded
+                    && !DataPackPaths.BuiltInOldStationModelIncluded
+                    && !ModelPackSession.ProceduralOldStationBuilt)
+                    StartCoroutine(WatchForDownloadedModel());
                 return;
             }
-            // 已下載包載入失敗時退回內建（若有），不讓舊站消失。
-            if (hasDownloaded && await TryLoad("file://" + downloaded))
-                return;
+            if (!await LoadBestAvailable(downloaded))
+                // GLB 全失敗：退回程序版判斷，之後建的 tile 補建。
+                ModelPackSession.RevertGlbExpected();
+        }
+
+        /// <summary>已下載包優先，失敗退回內建（若有），不讓舊站消失。
+        /// 成功標記 GlbLoadedThisSession。</summary>
+        async System.Threading.Tasks.Task<bool> LoadBestAvailable(
+            string downloaded)
+        {
+            if (downloaded != null
+                && await TryLoad("file://" + downloaded))
+            {
+                ModelPackSession.MarkGlbLoaded();
+                return true;
+            }
             if (DataPackPaths.BuiltInOldStationModelIncluded)
             {
                 string url = Application.streamingAssetsPath
                     + "/" + DataPackPaths.OldStationModelRelativePath;
                 if (!url.Contains("://")) url = "file://" + url;
-                await TryLoad(url);
+                if (await TryLoad(url))
+                {
+                    ModelPackSession.MarkGlbLoaded();
+                    return true;
+                }
             }
+            return false;
+        }
+
+        /// <summary>v67：輪詢 models 包是否裝好（首開下載）。
+        /// 每 2 秒檢查、最多 15 分鐘；程序版已建入 tile 即停
+        /// （維持不重疊，GLB 下次啟動接手）。偵測到且快照升級
+        /// 成功才載入；載入失敗退回程序版判斷並停止輪詢，
+        /// 避免壞包反覆重試。</summary>
+        System.Collections.IEnumerator WatchForDownloadedModel()
+        {
+            const float intervalSeconds = 2f;
+            const int maxChecks = 450; // 15 分鐘
+            for (int i = 0; i < maxChecks; i++)
+            {
+                yield return new WaitForSeconds(intervalSeconds);
+                if (ModelPackSession.ProceduralOldStationBuilt
+                    || ModelPackSession.GlbLoadedThisSession)
+                    yield break;
+                string downloaded =
+                    DataPackPaths.ResolveDownloadedOldStationModel();
+                if (downloaded == null) continue;
+                if (!ModelPackSession.RefreshGlbExpected(true,
+                        DataPackPaths.BuiltInOldStationModelIncluded))
+                    yield break;
+                Debug.Log("[MeshyOldStation] models 包已裝好，"
+                    + "同 session 載入 GLB 舊站");
+                var task = LoadBestAvailable(downloaded);
+                while (!task.IsCompleted) yield return null;
+                if (!task.Result)
+                {
+                    Debug.LogError("[MeshyOldStation] 同 session GLB"
+                        + " 載入失敗，退回程序版舊站");
+                    ModelPackSession.RevertGlbExpected();
+                }
+                yield break;
+            }
+            Debug.Log("[MeshyOldStation] models 包輪詢逾時，"
+                + "本 session 維持程序版舊站");
         }
 
         async System.Threading.Tasks.Task<bool> TryLoad(string url)

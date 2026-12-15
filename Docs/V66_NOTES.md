@@ -1,4 +1,4 @@
-# v66 站前淨空 + APK 全瘦身（2026-12-15，APK 已打包，manifest 未發布）
+# v66 站前淨空 + APK 全瘦身（2026-12-15，已發布）
 
 ## 內容
 - 站前固定建模道路淨空修復（128 個固定足跡地面侵入 0，稽核
@@ -41,12 +41,10 @@
   audio_pack_logic / pack_preflight / verify_data_packs /
   audit_audio_pack（44/44）/ check_csharp 全 PASS。
 
-## 發布狀態（重要）
-- manifest **尚未發布**：線上 version.json 仍 v65（map v3 + audio v1）。
-- 等 GitHub Release v66 建立後，manifest 應更新為：
-  versionCode 66、versionName 7.5、
-  apkUrl https://github.com/justinsung10192-cmyk/transport-similator/releases/download/v66/KaohsiungSim-arm64-v66.apk、
-  apkSha256 上列雜湊、apkSizeBytes 32102812、
+## 發布狀態（2026-12-15 12:04 CST 複驗）
+- **已發布**：GitHub Release v66 已建立（2026-12-15 03:54 UTC），
+  線上 raw update/version.json 為 versionCode 66 / 7.5，
+  apkUrl 指向 Release v66 APK，apkSha256/apkSizeBytes 與上列一致，
   dataPacks = map v3 + audio v1 + models v1（Cloudflare URL）。
 - models 走 version.json dataPacks 通用路徑，不要設 catalog DLC。
 
