@@ -46,6 +46,9 @@ namespace KaohsiungSim.MapStreaming
         public float? Levels;                        // building:levels（null = 未知）
         public float SuggestedHeightM = 9f;          // building 估計暫代值
         public string HeightSource;
+        public float ClearDx;   // v65 道路淨空預計算位移（tools/apply_road_clearance.py）
+        public float ClearDz;
+        public bool ClearSkip;  // 侵入過深/推不開，略過生成
 
         public string Tag(string key)
         {
@@ -184,6 +187,9 @@ namespace KaohsiungSim.MapStreaming
                     WidthM = (float)f.GetNumber("width_m", 0),
                     SuggestedHeightM = (float)f.GetNumber("suggested_height_m", 9),
                     HeightSource = f.GetString("height_source"),
+                    ClearDx = (float)f.GetNumber("clear_dx", 0),
+                    ClearDz = (float)f.GetNumber("clear_dz", 0),
+                    ClearSkip = f.GetNumber("clear_skip", 0) > 0,
                 };
                 if (f.HasNumber("height_m")) feat.HeightM = (float)f.GetNumber("height_m");
                 if (f.HasNumber("levels")) feat.Levels = (float)f.GetNumber("levels");

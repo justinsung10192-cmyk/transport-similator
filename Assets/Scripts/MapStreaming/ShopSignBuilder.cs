@@ -66,14 +66,20 @@ namespace KaohsiungSim.MapStreaming
                 float districtCap;
                 if (TileMeshBuilder.InStationDistrict(centroid, out districtCap)
                     && districtCap <= 0f) continue;
-                Vector2 roadPoint;
-                if (!NearestRoadPoint(centroid, roads, out roadPoint)) continue;
+                Vector2 roadPoint; float roadHalf;
+                if (!NearestRoadPoint(centroid, roads, out roadPoint, out roadHalf)) continue;
                 Vector2 toRoad = roadPoint - centroid;
                 float dist = toRoad.magnitude;
                 if (dist < 3f || dist > 90f) continue;
                 Vector2 dir = toRoad / dist;
                 // 招牌立在建築與道路之間、靠近建築側（騎樓外緣近似）
-                Vector2 at = centroid + dir * Mathf.Min(dist * 0.55f, 14f);
+                // v65 淨空：招牌距路中心線須 >= 半寬+0.6m，不得立在路面
+                float offset = Mathf.Min(dist * 0.55f, 14f);
+                if (dist - offset < roadHalf + 0.6f)
+                    offset = dist - roadHalf - 0.6f;
+                if (offset < 1.5f) continue;
+                Vector2 at = centroid + dir * offset;
+                if (BuildingGenerator.PointIntrudesRoad(at, roads, 0.6f)) continue;
                 BuildSign(parent, name, at, dir, f);
                 built++;
             }
@@ -81,9 +87,10 @@ namespace KaohsiungSim.MapStreaming
         }
 
         static bool NearestRoadPoint(Vector2 from,
-            List<KeyValuePair<List<Vector2>, float>> roads, out Vector2 best)
+            List<KeyValuePair<List<Vector2>, float>> roads, out Vector2 best,
+            out float bestHalf)
         {
-            best = Vector2.zero;
+            best = Vector2.zero; bestHalf = 0f;
             float bestSq = float.MaxValue;
             foreach (KeyValuePair<List<Vector2>, float> road in roads)
             {
@@ -97,7 +104,7 @@ namespace KaohsiungSim.MapStreaming
                         ? Mathf.Clamp01(Vector2.Dot(from - a, ab) / lenSq) : 0f;
                     Vector2 p = a + ab * t;
                     float d = (from - p).sqrMagnitude;
-                    if (d < bestSq) { bestSq = d; best = p; }
+                    if (d < bestSq) { bestSq = d; best = p; bestHalf = road.Value; }
                 }
             }
             return bestSq < float.MaxValue;

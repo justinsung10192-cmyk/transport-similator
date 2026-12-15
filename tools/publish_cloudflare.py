@@ -27,7 +27,7 @@ CHUNK = 60_000
 FILES = {
     "update/version.json": ROOT / "update/version.json",
     "update/catalog.json": ROOT / "update/catalog.json",
-    "packs/map-v1.zip": ROOT / "ContentPacks/map-v1.zip",
+    "packs/map-v2.zip": ROOT / "ContentPacks/map-v2.zip",
     "packs/audio-v1.zip": ROOT / "ContentPacks/audio-v1.zip",
 }
 CONTENT_TYPES = {".json": "application/json", ".zip": "application/zip"}

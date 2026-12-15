@@ -127,8 +127,8 @@ namespace KaohsiungSim.Content
     ///   上界以現行路線 JSON 沿線取樣重演（tools/
     ///   measure_station_streaming.py）：公車 10/13/18/22、
     ///   捷運 2/3/4/4，規劃再加 chunk 溢出 +3 站保守計。
-    ///   規劃上界 Low(r2) 1,072,445、Medium(r3) 2,435,622、
-    ///   High(r3) 3,225,025，三級仍超支。彈入/彈出與
+    ///   規劃上界 Low(r2) 1,297,445、Medium(r3) 3,229,422、
+    ///   High(r3) 4,459,825，三級仍超支。彈入/彈出與
     ///   停用後乘客/導航不受影響未經截圖/真機驗證。
     /// </summary>
     public static class BuildingTemplateLibrary
@@ -365,11 +365,11 @@ namespace KaohsiungSim.Content
 
         /// <summary>
         /// 行道樹面數（依級）：樹穴 quad 2 + 5 段樹幹
-        /// （側 10 + 頂蓋 5）+ 樹冠（4 環帶 + 兩端 = 10×段數）。
+        /// （側 10 + 頂蓋 5）+ 4 團葉簇（v65，每團 10×段數）。
         /// </summary>
         public static int TreeTrianglesFor(QualityTier tier)
         {
-            return 2 + 15 + 10 * TreeCanopySegmentsFor(tier);
+            return 2 + 15 + 40 * TreeCanopySegmentsFor(tier);
         }
 
         /// <summary>High 全量行道樹面數（v49 相容入口）。</summary>

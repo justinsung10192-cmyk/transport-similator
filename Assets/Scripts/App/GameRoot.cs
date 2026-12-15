@@ -25,6 +25,7 @@ namespace KaohsiungSim.App
         State state = State.Loading;
         MapStreamingManager map;
         MainMenu menu;
+        DataPackManager packManager;
         HudController hud;
         CameraRig cameraRig;
         AnnouncementPlayer announcer;
@@ -403,19 +404,19 @@ namespace KaohsiungSim.App
             Light sun = sunGo.AddComponent<Light>();
             sun.type = LightType.Directional;
             sun.color = new Color(1f, 0.96f, 0.88f);
-            sun.intensity = 1.18f; // v13 光影：南台灣午後日光（暖色、略強）
+            sun.intensity = 1.30f; // v13 光影：南台灣午後日光（暖色、略強）
             sun.shadows = GameBootstrap.Tier == GameBootstrap.QualityTier.MobileSafe
                 ? LightShadows.Hard : LightShadows.Soft;
             QualitySettings.shadowDistance =
                 GameBootstrap.Tier == GameBootstrap.QualityTier.MobileSafe ? 180f : 340f;
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.46f, 0.58f, 0.76f);
-            RenderSettings.ambientEquatorColor = new Color(0.46f, 0.45f, 0.41f);
-            RenderSettings.ambientGroundColor = new Color(0.28f, 0.27f, 0.24f);
+            RenderSettings.ambientSkyColor = new Color(0.38f, 0.50f, 0.70f);
+            RenderSettings.ambientEquatorColor = new Color(0.38f, 0.37f, 0.33f);
+            RenderSettings.ambientGroundColor = new Color(0.22f, 0.21f, 0.18f);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
             RenderSettings.fogColor = new Color(0.70f, 0.80f, 0.90f);
-            RenderSettings.fogStartDistance = 780f; // v13 大氣透視（遠景建築更清楚）
+            RenderSettings.fogStartDistance = 620f; // v13 大氣透視（遠景建築更清楚）
             RenderSettings.fogEndDistance = 1500f;
 
             // v32 路面綠色引導箭頭池（網頁版導航）：沿路線 path 前方
@@ -471,6 +472,14 @@ namespace KaohsiungSim.App
             menu.Build();
             menu.RouteSelected += StartRoute;
             menu.ContinueSelected += ContinueDuty;
+            menu.GateRetrySelected += () =>
+            {
+                menu.SetGateRetryVisible(false);
+                menu.SetStatus(RequiredPackGate.Message(
+                    RequiredPackGateState.Downloading));
+                if (packManager != null) packManager.Retry();
+                map.RetryLoadManifest();
+            };
 
             // v34 遊戲內自動更新檢查（啟動時查版本端點）
             var updateGo = new GameObject("UpdateRoot");
@@ -481,14 +490,28 @@ namespace KaohsiungSim.App
             // 下載期間用內建/舊包遊玩，新包下次啟動生效）
             var packGo = new GameObject("DataPackRoot");
             packGo.transform.SetParent(transform, false);
-            var packManager = packGo.AddComponent<DataPackManager>();
+            packManager = packGo.AddComponent<DataPackManager>();
             Canvas packCanvas = UiFactory.CreateCanvas("DataPackStatus", 55);
             packCanvas.transform.SetParent(transform, false);
+            // v64：資料包通知改底部中央 toast（原頂部與路線/下一站標題重疊，
+            // 見 v63 driving 截圖）；空字串隱藏底板，不遮路況。
+            var packBg = UiFactory.Panel(packCanvas.transform, "DataPackBg",
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 142f), new Vector2(1240f, 52f),
+                new Color(0.05f, 0.07f, 0.10f, 0.62f)).gameObject;
+            packBg.SetActive(false);
             Text packLabel = UiFactory.Label(packCanvas.transform, "DataPackLabel",
-                "", new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(560f, -44f), new Vector2(1080f, 64f), 34,
+                "", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 142f), new Vector2(1200f, 52f), 30,
                 Color.white);
-            packManager.StatusChanged += text => packLabel.text = text ?? "";
+            packLabel.resizeTextForBestFit = true;
+            packLabel.resizeTextMinSize = 22;
+            packLabel.resizeTextMaxSize = 30;
+            packManager.StatusChanged += text =>
+            {
+                packLabel.text = text ?? "";
+                packBg.SetActive(!string.IsNullOrEmpty(text));
+            };
             // v46 效能預算守門：裝置分級（Core）對應內容品質級（Content），
             // 此前 CurrentTier 固定 Medium、與裝置能力脫節。
             GameBootstrap.Initialize();
@@ -524,19 +547,35 @@ namespace KaohsiungSim.App
                 BootDiagnostics.Step("ROUTE LOAD FAILED: " + error);
                 yield break;
             }
-            // 等 manifest 就緒再開放選單（地圖可串流才出發）
-            float waited = 0f;
-            while (!map.ManifestReady && waited < 15f)
+            // 必要資料包閘門（APK 瘦身階段 2 前置）：有可用地圖才開放出發。
+            // 現行版有內建地圖，manifest 就緒即放行（行為不變）；瘦身版首次
+            // 啟動無內建地圖時等待 map 資料包下載，失敗顯示重試、不得無地圖駕駛。
+            while (!map.ManifestReady)
             {
-                waited += Time.deltaTime;
+                if (packManager != null && packManager.MapInstalledThisRun)
+                    map.RetryLoadManifest();
+                var gate = RequiredPackGate.Evaluate(
+                    map.ManifestReady,
+                    packManager != null && packManager.Finished,
+                    packManager != null && packManager.CheckFailed,
+                    packManager != null && packManager.MapDownloadFailed);
+                // manifest 尚在載入且資料包檢查未結束：短暫等待不閃訊息；
+                // manifest 已失敗（無內建地圖）才顯示閘門狀態。
+                if (map.ManifestLoadFailed)
+                {
+                    menu.SetStatus(RequiredPackGate.Message(gate));
+                    menu.SetGateRetryVisible(
+                        gate == RequiredPackGateState.BlockedOffline
+                        || gate == RequiredPackGateState.BlockedFailed);
+                }
                 yield return null;
             }
+            menu.SetGateRetryVisible(false);
             state = State.Menu;
             BootDiagnostics.MarkReady();
             menu.SetInteractable(true);
-            menu.SetStatus(map.ManifestReady
-                ? "選擇路線開始駕駛（地圖分塊 " + map.LoadedTileCount + " 已載入）"
-                : "地圖 manifest 未就緒，仍可出發（分塊將陸續載入）");
+            menu.SetStatus("選擇路線開始駕駛（地圖分塊 "
+                + map.LoadedTileCount + " 已載入）");
         }
 
         void StartRoute(string routeId, string directionKey)

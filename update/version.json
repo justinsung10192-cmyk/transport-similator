@@ -1,18 +1,18 @@
 {
-  "versionCode": 63,
-  "versionName": "7.2",
-  "apkUrl": "https://github.com/justinsung10192-cmyk/transport-similator/releases/download/v63/KaohsiungSim-universal-v63.apk",
-  "notes": "v63 Cloudflare主端點+GitHub備援、資料包Cloudflare託管；自動更新卡0%修復與完整性驗證",
-  "publishedAt": "2026-12-15T00:05:07.630434+00:00",
-  "apkSha256": "2499a660a90417d66e7f4b8b19a820b1ebdf975c8fa1b73a788813a78bdd81ac",
-  "apkSizeBytes": 81950336,
+  "versionCode": 65,
+  "versionName": "7.4",
+  "apkUrl": "https://github.com/justinsung10192-cmyk/transport-similator/releases/download/v65/KaohsiungSim-universal-v65.apk",
+  "notes": "v65 高雄車站特區品質重做、道路淨空稽核修復（建模不壓路面）、資料包通知 toast 修復；地圖包 v2",
+  "publishedAt": "2026-12-15T01:23:41.391407+00:00",
+  "apkSha256": "0e38f2fa0a31ae3b9fe49bafc59ebf084c9d60e539e199f42b226cf193eb9655",
+  "apkSizeBytes": 81983104,
   "dataPacks": [
     {
       "id": "map",
-      "version": 1,
-      "sizeBytes": 7182448,
-      "sha256": "da5790a314d86af249563365b663bc4943d44ebb8771a7a65a62b278eb400151",
-      "url": "https://kaohsiung-sim-update.justinsung1019-2.workers.dev/packs/map-v1.zip"
+      "version": 2,
+      "sizeBytes": 7211554,
+      "sha256": "67055bb33a946794ba4fa95c3b37a0ed46f19281c0b7b8812f95f9ba0013c8e5",
+      "url": "https://kaohsiung-sim-update.justinsung1019-2.workers.dev/packs/map-v2.zip"
     },
     {
       "id": "audio",

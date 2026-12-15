@@ -266,11 +266,11 @@ namespace KaohsiungSim.Core
         // 桶 key 前綴 tex<variant>_ 由 TileMeshBuilder 解析。紋理為灰階
         // 乘色圖（材質色決定色相），一格 UV repeat 對應約 10m（預設
         // UV = 世界座標*0.1），鋪面圖內含 5x5 格 => 每格 2m 磁磚。
-        static readonly Texture2D[] texVariants = new Texture2D[7];
+        static readonly Texture2D[] texVariants = new Texture2D[8];
 
         static Texture2D ProceduralTexture(int variant)
         {
-            variant = ((variant % 7) + 7) % 7;
+            variant = ((variant % 8) + 8) % 8;
             if (texVariants[variant] != null) return texVariants[variant];
             const int W = 256, H = 256;
             var px = new Color32[W * H];
@@ -304,8 +304,8 @@ namespace KaohsiungSim.Core
                     }
                 for (int i = 0; i <= 5; i++)
                 {
-                    Rect(i * 51 - 2, 0, i * 51 + 2, H, 120);
-                    Rect(0, i * 51 - 2, W, i * 51 + 2, 120);
+                    Rect(i * 51 - 1, 0, i * 51 + 1, H, 188);
+                    Rect(0, i * 51 - 1, W, i * 51 + 1, 188);
                 }
                 Noise(9000, 170, 250);
             }
@@ -315,13 +315,13 @@ namespace KaohsiungSim.Core
                 {
                     int x = rng.Next(W), y = rng.Next(H), r = 8 + rng.Next(26);
                     Rect(x - r, y - r / 2, x + r, y + r / 2,
-                        (byte)(175 + rng.Next(55)));
+                        (byte)(140 + rng.Next(85)));
                 }
                 for (int i = 0; i < 5200; i++)
                 {
                     int x = rng.Next(W), y = rng.Next(H);
                     Rect(x, y, x + 2, y + 4 + rng.Next(5),
-                        (byte)(130 + rng.Next(110)));
+                        (byte)(95 + rng.Next(150)));
                 }
             }
             else if (variant == 2)
@@ -367,10 +367,27 @@ namespace KaohsiungSim.Core
             {   // 雲朵鋁板：大板分割縫 + 霧面微雜訊
                 for (int i = 0; i <= 2; i++)
                 {
-                    Rect(i * 128 - 2, 0, i * 128 + 2, H, 175);
-                    Rect(0, i * 128 - 2, W, i * 128 + 2, 175);
+                    Rect(i * 128 - 1, 0, i * 128 + 1, H, 208);
+                    Rect(0, i * 128 - 1, W, i * 128 + 1, 208);
                 }
                 Noise(5000, 215, 248);
+            }
+            else if (variant == 7)
+            {   // v65 葉團：密葉斑點高對比（樹冠/灌木去氣球感）
+                for (int i = 0; i < px.Length; i++)
+                    px[i] = new Color32(150, 150, 150, 255);
+                for (int i = 0; i < 900; i++)
+                {
+                    int x = rng.Next(W), y = rng.Next(H), r = 3 + rng.Next(9);
+                    byte v = (byte)(45 + rng.Next(210));
+                    Rect(x - r, y - r / 2, x + r, y + r / 2, v);
+                }
+                for (int i = 0; i < 7000; i++)
+                {
+                    int x = rng.Next(W), y = rng.Next(H);
+                    byte v = (byte)(35 + rng.Next(220));
+                    Rect(x, y, x + 2 + rng.Next(3), y + 2, v);
+                }
             }
             else
             {   // 混凝土：模板縫 + 雨漬 + 雜訊
@@ -499,7 +516,7 @@ namespace KaohsiungSim.Core
         public static readonly Color SidewalkSeam = new Color(0.27f, 0.26f, 0.25f);
         public static readonly Color Green = new Color(0.14f, 0.32f, 0.13f);
         public static readonly Color GreenDark = new Color(0.09f, 0.24f, 0.11f);
-        public static readonly Color Water = new Color(0.16f, 0.34f, 0.46f);
+        public static readonly Color Water = new Color(0.10f, 0.25f, 0.33f);
         public static readonly Color WaterBank = new Color(0.32f, 0.34f, 0.33f);
         public static readonly Color LandResidential = new Color(0.32f, 0.30f, 0.25f);
         public static readonly Color LandCommercial = new Color(0.34f, 0.28f, 0.24f);
@@ -507,7 +524,7 @@ namespace KaohsiungSim.Core
         public static readonly Color LandFarm = new Color(0.30f, 0.44f, 0.18f);
         public static readonly Color RailBallast = new Color(0.45f, 0.43f, 0.40f);
         public static readonly Color RailSteel = new Color(0.75f, 0.77f, 0.80f);
-        public static readonly Color Roof = new Color(0.24f, 0.22f, 0.21f);
+        public static readonly Color Roof = new Color(0.34f, 0.32f, 0.30f);
         // v9 街道家具/屋頂細節（近似色，非逐處查證）
         public static readonly Color TreeTrunk = new Color(0.36f, 0.27f, 0.20f);
         public static readonly Color TreePit = new Color(0.55f, 0.50f, 0.42f);
@@ -545,10 +562,10 @@ namespace KaohsiungSim.Core
 
         static readonly Color[] BuildingWalls =
         {
-            new Color(0.55f, 0.48f, 0.40f), new Color(0.46f, 0.40f, 0.34f),
-            new Color(0.52f, 0.45f, 0.39f), new Color(0.40f, 0.43f, 0.46f),
-            new Color(0.57f, 0.47f, 0.37f), new Color(0.43f, 0.37f, 0.32f),
-            new Color(0.50f, 0.53f, 0.50f), new Color(0.60f, 0.55f, 0.48f),
+            new Color(0.68f, 0.60f, 0.50f), new Color(0.58f, 0.51f, 0.44f),
+            new Color(0.65f, 0.57f, 0.49f), new Color(0.52f, 0.56f, 0.60f),
+            new Color(0.70f, 0.59f, 0.47f), new Color(0.56f, 0.49f, 0.43f),
+            new Color(0.63f, 0.66f, 0.63f), new Color(0.72f, 0.67f, 0.59f),
             new Color(0.72f, 0.55f, 0.44f), // 粉橘二丁掛
             new Color(0.78f, 0.74f, 0.66f), // 米白
             new Color(0.55f, 0.62f, 0.68f), // 藍灰

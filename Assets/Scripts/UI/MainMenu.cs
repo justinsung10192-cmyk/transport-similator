@@ -14,8 +14,11 @@ namespace KaohsiungSim.UI
         public event Action<string, string> RouteSelected;
         /// <summary>v13 繼續未完成勤務（讀取存檔）。</summary>
         public event Action ContinueSelected;
+        /// <summary>必要資料包閘門重試（無地圖且下載失敗時顯示）。</summary>
+        public event Action GateRetrySelected;
         Button continueButton;
         Text continueLabel;
+        Button gateRetryButton;
 
         Text statusLabel;
         Button[] routeButtons;
@@ -85,6 +88,13 @@ namespace KaohsiungSim.UI
                 new Color(0.16f, 0.50f, 0.28f, 0.95f), Color.white, 44,
                 () => { if (ContinueSelected != null) ContinueSelected(); });
             continueLabel = continueButton.GetComponentInChildren<Text>();
+            gateRetryButton = UiFactory.TextButton(root, "GateRetry",
+                "重新下載地圖資料包",
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 330f), new Vector2(720f, 92f),
+                new Color(0.85f, 0.48f, 0.14f, 0.97f), Color.white, 44,
+                () => { if (GateRetrySelected != null) GateRetrySelected(); });
+            gateRetryButton.gameObject.SetActive(false);
             RefreshContinue();
             BuildBriefing(root);
             SetInteractable(false);
@@ -149,6 +159,17 @@ namespace KaohsiungSim.UI
         {
             if (routeButtons == null) return;
             foreach (Button b in routeButtons) b.interactable = interactable;
+            if (continueButton != null) continueButton.interactable = interactable;
+        }
+
+        /// <summary>閘門阻塞時顯示重試鈕（取代繼續勤務位置，避免重疊）。</summary>
+        public void SetGateRetryVisible(bool visible)
+        {
+            if (gateRetryButton != null)
+                gateRetryButton.gameObject.SetActive(visible);
+            if (visible && continueButton != null)
+                continueButton.gameObject.SetActive(false);
+            else if (!visible) RefreshContinue();
         }
 
         /// <summary>v13 依存檔更新繼續勤務按鈕（App 回選單時呼叫）。</summary>

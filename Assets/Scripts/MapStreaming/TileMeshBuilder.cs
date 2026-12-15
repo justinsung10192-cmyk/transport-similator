@@ -24,6 +24,7 @@ namespace KaohsiungSim.MapStreaming
             public List<Mesh> Meshes = new List<Mesh>();
             public List<Bounds> BuildingBounds = new List<Bounds>();
             public int SkippedBuildings;
+            public int RoadShiftedBuildings;
             public int SignCount;
             public int TunnelRibs;
             public int Trees;
@@ -151,13 +152,24 @@ namespace KaohsiungSim.MapStreaming
                 return b;
             }
 
-            // 先收集道路供建築淨空檢測
+            // 先收集道路供淨空檢測；建築只淨空車行道路（service/track/
+            // 步道多為園區內車道，納入會誤刪大佔地建築，見稽核文件）
             var roads = new List<KeyValuePair<List<Vector2>, float>>();
+            var vehicleRoads = new List<KeyValuePair<List<Vector2>, float>>();
             foreach (TileFeature f in data.Features)
             {
                 if (f.Category == "road" && f.Points != null && f.Points.Count >= 2)
-                    roads.Add(new KeyValuePair<List<Vector2>, float>(
-                        f.Points, Mathf.Clamp(f.WidthM, 1.5f, 45f) * 0.5f));
+                {
+                    var entry = new KeyValuePair<List<Vector2>, float>(
+                        f.Points, Mathf.Clamp(f.WidthM, 1.5f, 45f) * 0.5f);
+                    roads.Add(entry);
+                    string hw = f.Tag("highway") ?? "";
+                    if (hw == "primary" || hw == "secondary" || hw == "tertiary"
+                        || hw == "residential" || hw == "unclassified"
+                        || hw == "trunk" || hw == "motorway"
+                        || hw == "living_street" || hw.EndsWith("_link"))
+                        vehicleRoads.Add(entry);
+                }
             }
 
             var budget = new TileBudget
@@ -181,8 +193,8 @@ namespace KaohsiungSim.MapStreaming
             {
                 switch (f.Category)
                 {
-                    case "road": BuildRoad(f, GetBucket, budget); break;
-                    case "building": BuildBuilding(f, roads, GetBucket, built, budget); break;
+                    case "road": BuildRoad(f, roads, GetBucket, budget); break;
+                    case "building": BuildBuilding(f, vehicleRoads, GetBucket, built, budget); break;
                     case "green":
                         foreach (List<Vector2> ring in f.PolygonRings())
                             GetBucket("green", SimPalette.Green, false, 0.15f).Builder.AddFlatPolygon(ring, 0.045f);
@@ -254,6 +266,7 @@ namespace KaohsiungSim.MapStreaming
         }
 
         static void BuildRoad(TileFeature f,
+            List<KeyValuePair<List<Vector2>, float>> roads,
             System.Func<string, Color, bool, float, Bucket> getBucket, TileBudget budget)
         {
             if (f.Points == null || f.Points.Count < 2) return;
@@ -349,7 +362,7 @@ namespace KaohsiungSim.MapStreaming
             bool lampRoad = treeRoad || highway == "trunk";
             if (lampRoad && (width >= 8f || wideMinor)
                 && (budget.Trees < budget.Street.Trees || budget.Lamps < budget.Street.Lamps))
-                BuildStreetFurniture(f, width, treeRoad, getBucket, budget);
+                BuildStreetFurniture(f, width, treeRoad, roads, getBucket, budget);
             if (!isPath && (isMajor || wideMinor) && width >= 9f && budget.Parked < budget.Street.Parked)
                 BuildParkedVehicles(f, width, getBucket, budget);
         }
@@ -424,6 +437,7 @@ namespace KaohsiungSim.MapStreaming
         /// 位置為程序近似，非 OSM 樹木/路燈節點實測位置。
         /// </summary>
         static void BuildStreetFurniture(TileFeature f, float width, bool treeRoad,
+            List<KeyValuePair<List<Vector2>, float>> roads,
             System.Func<string, Color, bool, float, Bucket> getBucket, TileBudget budget)
         {
             const int TreeSpacing = 22, LampSpacing = 30;
@@ -460,7 +474,9 @@ namespace KaohsiungSim.MapStreaming
                         int h = Hash(f.Id, 1000 + step * 2 + s);
                         if (h % 100 < 18) continue; // 出入口/缺口近似
                         Vector2 p = at + perp * (side * (half + 1.5f));
-                        float trunkH = 2.0f + (h % 5) * 0.18f;
+                        // v65 交叉道路淨空：樹幹不得落在橫交路面
+                        if (BuildingGenerator.PointIntrudesRoad(p, roads, 0.4f)) continue;
+                        float trunkH = 2.7f + (h % 5) * 0.22f;
                         float canopyR = 1.55f + ((h >> 3) % 5) * 0.22f;
                         getBucket("tree_pit", SimPalette.TreePit, false, 0.15f).Builder
                             .AddFlatQuad(new Vector3(p.x, 0f, p.y),
@@ -468,11 +484,22 @@ namespace KaohsiungSim.MapStreaming
                         getBucket("tree_trunk", SimPalette.TreeTrunk, false, 0.15f).Builder
                             .AddCylinder(new Vector3(p.x, 0f, p.y), 0.15f, trunkH, 5);
                         int variant = h % 3;
-                        getBucket("tree_canopy_" + variant, SimPalette.TreeCanopy(variant),
-                                true, 0.15f).Builder
-                            .AddCanopy(new Vector3(p.x, trunkH + canopyR * 0.62f, p.y),
-                                canopyR, canopyR * 0.78f,
-                                budget.CanopySegments);
+                        // v65 行道樹多團葉簇+葉紋（舊版單顆球如棒棒糖）
+                        MeshBuilder canopyB = getBucket(
+                            "tex7_tree_canopy_" + variant,
+                            SimPalette.TreeCanopy(variant), true, 0.0f).Builder;
+                        for (int ci = 0; ci < 4; ci++)
+                        {
+                            float ca = ci * 2.399f + (h % 10) * 0.6f;
+                            float cd = ci == 0 ? 0.15f
+                                : canopyR * (0.42f + ((h >> ci) % 3) * 0.14f);
+                            float cr = canopyR * (0.52f + ((h >> (ci + 2)) % 3) * 0.10f);
+                            canopyB.AddCanopy(new Vector3(
+                                p.x + Mathf.Cos(ca) * cd,
+                                trunkH + canopyR * (0.55f + (ci % 3) * 0.30f),
+                                p.y + Mathf.Sin(ca) * cd),
+                                cr, cr * 0.74f, budget.CanopySegments);
+                        }
                         budget.Trees++;
                     }
                 }
@@ -489,6 +516,7 @@ namespace KaohsiungSim.MapStreaming
                     int side = (step + (h & 1)) % 2 == 0 ? 1 : -1; // 交錯兩側
                     Vector2 at = a + dir * Mathf.Max(0f, dist - acc);
                     Vector2 p = at + perp * (side * (half + 0.8f));
+                    if (BuildingGenerator.PointIntrudesRoad(p, roads, 0.3f)) continue;
                     MeshBuilder pole = getBucket("lamp_pole", SimPalette.LampPole,
                         false, 0.4f).Builder;
                     pole.AddCylinder(new Vector3(p.x, 0f, p.y), 0.07f, 6.2f, 5);
@@ -751,6 +779,9 @@ namespace KaohsiungSim.MapStreaming
             System.Func<string, Color, bool, float, Bucket> getBucket, BuiltTile built,
             TileBudget budget)
         {
+            // v65 淨空預計算：侵入過深略過（地標專屬建模亦受此限，
+            // 防地標量體壓路面；地標命中建築多為大佔地，稽核已量測）
+            if (f.ClearSkip) { built.SkippedBuildings++; return; }
             // v35 地標專屬建模覆寫（名稱+座標匹配），命中略過一般擠出
             if (LandmarkBuilder.TryBuildBuilding(f, getBucket, built)) return;
             List<List<Vector2>> preRings = f.PolygonRings();
@@ -778,12 +809,21 @@ namespace KaohsiungSim.MapStreaming
             {
                 List<Vector2> clean = MeshBuilder.CleanPolygon(rings[r]);
                 if (clean.Count < 3) continue;
-                Vector2 centroid = MeshBuilder.Centroid(clean);
-                if (BuildingGenerator.IntrudesRoad(centroid, roads))
+                // v65 套用全域預計算位移，再逐邊檢查同分塊道路防呆
+                if (f.ClearDx != 0f || f.ClearDz != 0f)
+                {
+                    for (int i = 0; i < clean.Count; i++)
+                        clean[i] += new Vector2(f.ClearDx, f.ClearDz);
+                    built.RoadShiftedBuildings++;
+                }
+                bool shifted;
+                if (!BuildingGenerator.ClearRoadIntrusion(clean, roads, out shifted))
                 {
                     built.SkippedBuildings++;
                     continue;
                 }
+                if (shifted && f.ClearDx == 0f && f.ClearDz == 0f) built.RoadShiftedBuildings++;
+                Vector2 centroid = MeshBuilder.Centroid(clean);
                 walls.AddExtrudedPolygon(clean, height, roofs, 0f); // 貼地
                 built.BuildingBounds.Add(BuildingGenerator.FootprintBounds(clean, height));
                 BuildRoofDetail(f, clean, centroid, height, r, getBucket, budget);

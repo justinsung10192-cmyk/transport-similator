@@ -119,9 +119,108 @@ namespace KaohsiungSim.MapStreaming
         {
             for (int i = 0; i < roads.Count; i++)
             {
-                // 粗篩：先以道路首尾點距離快速排除遠路（保守半徑 600m 涵蓋分塊內道路）
                 if (DistanceToPolyline(centroid, roads[i].Key) < roads[i].Value + 0.3f)
                     return true;
+            }
+            return false;
+        }
+
+        /// <summary>點是否侵入任一道路路面（距中心線 &lt; 半寬+margin）。</summary>
+        public static bool PointIntrudesRoad(Vector2 p,
+            List<KeyValuePair<List<Vector2>, float>> roads, float margin)
+        {
+            for (int i = 0; i < roads.Count; i++)
+                if (DistanceToPolyline(p, roads[i].Key) < roads[i].Value + margin)
+                    return true;
+            return false;
+        }
+
+        static float SegSegDistance(Vector2 p1, Vector2 p2, Vector2 p3, Vector2 p4,
+            out Vector2 closestOnSecond)
+        {
+            // 交點檢查：相交距離 0
+            float d1 = (p4.x - p3.x) * (p1.y - p3.y) - (p4.y - p3.y) * (p1.x - p3.x);
+            float d2 = (p4.x - p3.x) * (p2.y - p3.y) - (p4.y - p3.y) * (p2.x - p3.x);
+            float d3 = (p2.x - p1.x) * (p3.y - p1.y) - (p2.y - p1.y) * (p3.x - p1.x);
+            float d4 = (p2.x - p1.x) * (p4.y - p1.y) - (p2.y - p1.y) * (p4.x - p1.x);
+            closestOnSecond = p3;
+            if ((d1 > 0f) != (d2 > 0f) && (d3 > 0f) != (d4 > 0f)) return 0f;
+            float best = float.MaxValue;
+            Vector2[] ends = { p1, p2 };
+            for (int i = 0; i < 2; i++)
+            {
+                Vector2 ab = p4 - p3;
+                float lenSq = ab.sqrMagnitude;
+                float t = lenSq > 1e-9f
+                    ? Mathf.Clamp01(Vector2.Dot(ends[i] - p3, ab) / lenSq) : 0f;
+                Vector2 q = p3 + ab * t;
+                float d = (ends[i] - q).magnitude;
+                if (d < best) { best = d; closestOnSecond = q; }
+            }
+            Vector2[] ends2 = { p3, p4 };
+            for (int i = 0; i < 2; i++)
+            {
+                Vector2 ab = p2 - p1;
+                float lenSq = ab.sqrMagnitude;
+                float t = lenSq > 1e-9f
+                    ? Mathf.Clamp01(Vector2.Dot(ends2[i] - p1, ab) / lenSq) : 0f;
+                float d = (ends2[i] - (p1 + ab * t)).magnitude;
+                if (d < best) { best = d; closestOnSecond = ends2[i]; }
+            }
+            return best;
+        }
+
+        /// <summary>
+        /// v65 道路淨空稽核修復：舊規則只查重心，稽核量測全圖 4,272 棟
+        /// 佔地邊/角壓入車行路面（路寬多為等級估計、分隔路雙向各計全寬）。
+        /// 新規則逐邊量測：侵入深度 &lt;=7m 者整棟沿「重心離開最近道路點」
+        /// 方向推離至路緣外 0.3m（保留街牆不刪房，最多迭代 4 次處理
+        /// 路口雙路）；推不開或侵入 &gt;7m（資料異常/雨棚類）略過生成。
+        /// 回傳 false 表示應略過；shifted 回報是否曾推離。
+        /// </summary>
+        public static bool ClearRoadIntrusion(List<Vector2> ring,
+            List<KeyValuePair<List<Vector2>, float>> roads, out bool shifted)
+        {
+            shifted = false;
+            float totalShift = 0f;
+            for (int iter = 0; iter < 4; iter++)
+            {
+                Vector2 centroid = Vector2.zero;
+                for (int i = 0; i < ring.Count; i++) centroid += ring[i];
+                centroid /= ring.Count;
+                float radius = 0f;
+                for (int i = 0; i < ring.Count; i++)
+                    radius = Mathf.Max(radius, (ring[i] - centroid).magnitude);
+                float worstDepth = 0f;
+                Vector2 worstRoadPoint = Vector2.zero;
+                for (int r = 0; r < roads.Count; r++)
+                {
+                    float half = roads[r].Value;
+                    if (DistanceToPolyline(centroid, roads[r].Key)
+                        > half + 0.3f + radius) continue;
+                    List<Vector2> pts = roads[r].Key;
+                    for (int s = 0; s < pts.Count - 1; s++)
+                    {
+                        for (int e = 0; e < ring.Count; e++)
+                        {
+                            Vector2 q;
+                            float d = SegSegDistance(ring[e],
+                                ring[(e + 1) % ring.Count], pts[s], pts[s + 1], out q);
+                            float depth = half + 0.3f - d;
+                            if (depth > worstDepth)
+                            { worstDepth = depth; worstRoadPoint = q; }
+                        }
+                    }
+                }
+                if (worstDepth <= 0.02f) return true;
+                if (worstDepth > 7f || totalShift + worstDepth > 8f) return false;
+                Vector2 away = centroid - worstRoadPoint;
+                if (away.sqrMagnitude < 0.01f) return false;
+                away.Normalize();
+                for (int i = 0; i < ring.Count; i++)
+                    ring[i] += away * worstDepth;
+                totalShift += worstDepth;
+                shifted = true;
             }
             return false;
         }

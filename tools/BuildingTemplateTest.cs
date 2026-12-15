@@ -42,9 +42,9 @@ public static class BuildingTemplateTest
         //    站牌/站體逐級串流上界（公車 377 面、捷運
         //    1,992 面/站）較 v59 全方向計入減 Low 52,281、
         //    Medium 49,158、High 45,281：
-        //    Low(r2)=1,072,445>350,000、
-        //    Medium(r3)=2,435,622>700,000、
-        //    High(r3)=3,225,025>1,500,000，
+        //    Low(r2)=1,297,445>350,000、
+        //    Medium(r3)=3,229,422>700,000、
+        //    High(r3)=4,459,825>1,500,000，
         //    三級上界仍皆超支（誠實呈現，待量測校準，
         //    不得調高預算宣稱通過）
         var low = PerformanceBudget.Evaluate(
@@ -57,9 +57,9 @@ public static class BuildingTemplateTest
             BuildingTemplateLibrary.PlanningAssets(3),
             QualityTier.High, null);
         Check("planning-totals",
-            low.TotalTriangles == 1072445 && !low.WithinBudget
-            && med.TotalTriangles == 2435622 && !med.WithinBudget
-            && high.TotalTriangles == 3225025 && !high.WithinBudget
+            low.TotalTriangles == 1297445 && !low.WithinBudget
+            && med.TotalTriangles == 3229422 && !med.WithinBudget
+            && high.TotalTriangles == 4459825 && !high.WithinBudget
             && low.SuggestedTier == -1);
 
         // 4b. 降級建議語意：Medium 資產集壓到 600,000 預算時，
@@ -88,7 +88,7 @@ public static class BuildingTemplateTest
                 == BuildingTemplateLibrary.MaxTreesPerTile
             && BuildingTemplateLibrary.StreetCapsFor(QualityTier.High).Signs
                 == BuildingTemplateLibrary.MaxSignsPerTile
-            && BuildingTemplateLibrary.TreeTriangles() == 87
+            && BuildingTemplateLibrary.TreeTriangles() == 297
             && BuildingTemplateLibrary.LampTriangles() == 51
             && BuildingTemplateLibrary.WorstCaseStreetAssets(9) == null);
 
@@ -173,14 +173,14 @@ public static class BuildingTemplateTest
             && BuildingTemplateLibrary.TreeCanopySegmentsFor(QualityTier.Medium) == 6
             && BuildingTemplateLibrary.TreeCanopySegmentsFor(QualityTier.High) == 7
             && BuildingTemplateLibrary.TreeCanopySegmentsFor(QualityTier.Ultra) == 9
-            && BuildingTemplateLibrary.TreeTrianglesFor(QualityTier.Low) == 67
-            && BuildingTemplateLibrary.TreeTrianglesFor(QualityTier.Medium) == 77
-            && BuildingTemplateLibrary.TreeTrianglesFor(QualityTier.Ultra) == 107
+            && BuildingTemplateLibrary.TreeTrianglesFor(QualityTier.Low) == 217
+            && BuildingTemplateLibrary.TreeTrianglesFor(QualityTier.Medium) == 257
+            && BuildingTemplateLibrary.TreeTrianglesFor(QualityTier.Ultra) == 377
             && tree != null
-            && tree.TrianglesForTier(QualityTier.Low) == 67
-            && tree.TrianglesForTier(QualityTier.Medium) == 77
-            && tree.TrianglesForTier(QualityTier.High) == 87
-            && tree.TrianglesForTier(QualityTier.Ultra) == 107);
+            && tree.TrianglesForTier(QualityTier.Low) == 217
+            && tree.TrianglesForTier(QualityTier.Medium) == 257
+            && tree.TrianglesForTier(QualityTier.High) == 297
+            && tree.TrianglesForTier(QualityTier.Ultra) == 377);
 
         // 10. v51 補房註冊：上限分級單調、面數上界公式、
         //     最壞窗口量測值、規劃條目逐級實例數對照

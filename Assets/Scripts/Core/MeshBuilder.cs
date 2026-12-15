@@ -205,46 +205,67 @@ namespace KaohsiungSim.Core
         public void AddCanopy(Vector3 center, float radius, float halfHeight, int segments = 7)
         {
             if (radius <= 0f || halfHeight <= 0f || segments < 3) return;
-            // v36 重做：共享頂點+橢球平滑法線（舊版逐面法線呈菱形傘面）。
-            float[] levels = { -0.72f, -0.38f, 0.0f, 0.38f, 0.72f };
-            float seed = Mathf.Sin(center.x * 12.9898f + center.z * 78.233f) * 43758.5453f;
+            // v65 車站特區重做：刻面噪聲葉團。舊版共享頂點平滑法線
+            // 使樹冠呈亮面氣球/棒棒糖（v39 截圖親檢）；改逐面法線 +
+            // 強噪聲位移 + 非對稱縮放，輪廓破碎如真實葉團。
+            // 面數不變（6*segments），僅頂點數增加。
+            float[] levels = { -0.78f, -0.42f, -0.05f, 0.34f, 0.70f };
+            float seed = Mathf.Sin(center.x * 12.9898f + center.z * 78.233f
+                                   + center.y * 3.7f) * 43758.5453f;
             seed -= Mathf.Floor(seed);
-            var ringIdx = new int[levels.Length][];
+            float squashX = 0.82f + 0.36f * seed;
+            float squashZ = 1.18f - 0.36f * seed;
+            var pts = new Vector3[levels.Length][];
             for (int r = 0; r < levels.Length; r++)
             {
                 float f = levels[r];
-                float ringR = radius * Mathf.Sqrt(Mathf.Max(0.04f, 1f - f * f));
-                ringIdx[r] = new int[segments];
+                float ringR = radius * Mathf.Sqrt(Mathf.Max(0.03f, 1f - f * f));
+                pts[r] = new Vector3[segments];
                 for (int i = 0; i < segments; i++)
                 {
-                    float a = i * Mathf.PI * 2f / segments + seed * 0.6f;
-                    float jitter = 1f + 0.13f * Mathf.Sin(seed * 39f + i * 2.399f + r * 1.7f);
-                    Vector3 pos = center + new Vector3(
-                        Mathf.Cos(a) * ringR * jitter, f * halfHeight,
-                        Mathf.Sin(a) * ringR * jitter);
-                    // 橢球梯度法線
-                    Vector3 n = new Vector3(
-                        Mathf.Cos(a) / Mathf.Max(radius, 0.01f),
-                        f / Mathf.Max(halfHeight, 0.01f),
-                        Mathf.Sin(a) / Mathf.Max(radius, 0.01f)).normalized;
-                    ringIdx[r][i] = AddVert(pos, n);
+                    float a = i * Mathf.PI * 2f / segments + seed * 1.7f
+                              + r * 0.35f;
+                    float n1 = Mathf.Sin(seed * 91f + i * 2.399f + r * 3.1f);
+                    float n2 = Mathf.Sin(seed * 47f + i * 5.13f - r * 1.9f);
+                    float jitter = 1f + 0.20f * n1 + 0.11f * n2;
+                    float yJit = (0.10f * n2) * halfHeight;
+                    pts[r][i] = center + new Vector3(
+                        Mathf.Cos(a) * ringR * jitter * squashX,
+                        f * halfHeight + yJit,
+                        Mathf.Sin(a) * ringR * jitter * squashZ);
                 }
             }
-            int top = AddVert(center + Vector3.up * halfHeight, Vector3.up);
-            int bottom = AddVert(center - Vector3.up * halfHeight, Vector3.down);
+            Vector3 top = center + new Vector3(
+                (seed - 0.5f) * radius * 0.5f, halfHeight * 1.02f,
+                (0.5f - seed) * radius * 0.4f);
+            Vector3 bottom = center - Vector3.up * (halfHeight * 0.95f);
+            void Face(Vector3 a, Vector3 b, Vector3 c)
+            {
+                Vector3 n = Vector3.Cross(b - a, c - a);
+                if (n.sqrMagnitude < 1e-8f) n = Vector3.up;
+                n.Normalize();
+                // v65 UV 以葉團局部尺度（約 1.2m 一格葉紋），
+                // 世界座標 UV 會使葉紋放大到看不見
+                Vector2 Uv(Vector3 v) => new Vector2(
+                    (v.x - center.x + v.z - center.z) * 0.8f,
+                    (v.y - center.y) * 0.8f + (v.x - center.x) * 0.3f);
+                int ia = AddVert(a, n, Uv(a)), ib = AddVert(b, n, Uv(b)),
+                    ic = AddVert(c, n, Uv(c));
+                AddTri(ia, ib, ic);
+            }
             for (int r = 0; r < levels.Length - 1; r++)
                 for (int i = 0; i < segments; i++)
                 {
                     int j = (i + 1) % segments;
-                    AddTri(ringIdx[r][j], ringIdx[r][i], ringIdx[r + 1][i]);
-                    AddTri(ringIdx[r][j], ringIdx[r + 1][i], ringIdx[r + 1][j]);
+                    Face(pts[r][j], pts[r][i], pts[r + 1][i]);
+                    Face(pts[r][j], pts[r + 1][i], pts[r + 1][j]);
                 }
             int last = levels.Length - 1;
             for (int i = 0; i < segments; i++)
             {
                 int j = (i + 1) % segments;
-                AddTri(ringIdx[last][j], ringIdx[last][i], top);
-                AddTri(ringIdx[0][i], ringIdx[0][j], bottom);
+                Face(pts[last][j], pts[last][i], top);
+                Face(pts[0][i], pts[0][j], bottom);
             }
         }
 

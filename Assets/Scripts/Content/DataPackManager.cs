@@ -28,6 +28,12 @@ namespace KaohsiungSim.Content
         public event Action<string> StatusChanged;
         public bool Finished { get; private set; }
         public int InstalledThisRun { get; private set; }
+        /// <summary>必要包閘門用：version.json 兩端點皆不可達。</summary>
+        public bool CheckFailed { get; private set; }
+        /// <summary>必要包閘門用：map 包下載/驗證/安裝最終失敗。</summary>
+        public bool MapDownloadFailed { get; private set; }
+        /// <summary>必要包閘門用：本輪已安裝 map 包（可立即重載 manifest）。</summary>
+        public bool MapInstalledThisRun { get; private set; }
 
         int appVersionCode;
         bool catalogFetched;
@@ -36,7 +42,18 @@ namespace KaohsiungSim.Content
         public void StartCheck(int versionCode = 0)
         {
             appVersionCode = versionCode;
+            Finished = false;
+            CheckFailed = false;
+            MapDownloadFailed = false;
+            MapInstalledThisRun = false;
             StartCoroutine(CheckAndUpdate());
+        }
+
+        /// <summary>閘門重試：上一輪結束後才可重新檢查（防重複下載）。</summary>
+        public void Retry()
+        {
+            if (!Finished) return;
+            StartCheck(appVersionCode);
         }
 
         void SetStatus(string text)
@@ -69,13 +86,14 @@ namespace KaohsiungSim.Content
                         + " (offline?): " + req.error);
                 }
             }
-            if (json == null) { Finished = true; yield break; }
+            if (json == null) { CheckFailed = true; Finished = true; yield break; }
 
             List<RemoteDataPack> remote;
             try { remote = DataPackLogic.ParseRemotePacks(json); }
             catch (Exception e)
             {
                 Debug.Log("[DataPack] CHECK parse failed: " + e.Message);
+                CheckFailed = true;
                 Finished = true;
                 yield break;
             }
@@ -103,7 +121,9 @@ namespace KaohsiungSim.Content
                     installed[pack.Id] = pack.Version;
                     DataPackLogic.WriteInstalled(root, installed);
                     InstalledThisRun++;
+                    if (pack.Id == "map") MapInstalledThisRun = true;
                 }
+                else if (pack.Id == "map") MapDownloadFailed = true;
             }
             Debug.Log("[DataPack] DONE installed=" + InstalledThisRun
                       + "/" + plan.Count);

@@ -18,6 +18,9 @@ namespace KaohsiungSim.MapStreaming
     public class MapStreamingManager : MonoBehaviour
     {
         public bool ManifestReady { get; private set; }
+        /// <summary>manifest 載入/解析失敗（瘦身版無內建地圖時為真，閘門據此等待資料包）。</summary>
+        public bool ManifestLoadFailed { get; private set; }
+        bool manifestLoading;
         public string Attribution { get; private set; }
         public int LoadedTileCount { get { return loaded.Count; } }
 
@@ -47,13 +50,27 @@ namespace KaohsiungSim.MapStreaming
         public void SetFocus(Transform t) { focus = t; }
         public void SetFocusPosition(Vector3 pos) { focusPosition = pos; hasFocusPosition = true; }
 
+        /// <summary>資料包安裝後重載 manifest（閘門放行路徑）；已就緒/載入中不重複。</summary>
+        public void RetryLoadManifest()
+        {
+            if (ManifestReady || manifestLoading) return;
+            StartCoroutine(LoadManifest());
+        }
+
         IEnumerator LoadManifest()
         {
+            manifestLoading = true;
+            ManifestLoadFailed = false;
             string json = null;
             yield return StreamingData.LoadText("Data/MapTiles/manifest.json",
                 text => json = text,
                 err => Debug.LogError("[Map] manifest 載入失敗: " + err));
-            if (json == null) yield break;
+            if (json == null)
+            {
+                manifestLoading = false;
+                ManifestLoadFailed = true;
+                yield break;
+            }
             try
             {
                 manifest = MapDataParser.ParseManifest(json);
@@ -61,9 +78,12 @@ namespace KaohsiungSim.MapStreaming
             catch (Exception e)
             {
                 Debug.LogError("[Map] manifest 解析失敗: " + e.Message);
+                manifestLoading = false;
+                ManifestLoadFailed = true;
                 yield break;
             }
             Attribution = manifest.Attribution;
+            manifestLoading = false;
             ManifestReady = true;
             Debug.Log("[Map] manifest 就緒: " + manifest.Tiles.Count + " 分塊, "
                       + manifest.TotalFeatures + " 要素");

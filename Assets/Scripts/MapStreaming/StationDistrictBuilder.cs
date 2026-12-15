@@ -92,10 +92,10 @@ namespace KaohsiungSim.MapStreaming
         static MeshBuilder DarkSteel { get { return B("st_darksteel", new Color(0.23f, 0.25f, 0.27f), true, 0.45f).Builder; } }
         static MeshBuilder Glass { get { return B("st_glass", new Color(0.20f, 0.34f, 0.42f), false, 0.8f).Builder; } }
         static MeshBuilder GlassLight { get { return B("st_glass_l", new Color(0.40f, 0.56f, 0.62f), false, 0.8f).Builder; } }
-        static MeshBuilder Green { get { return B("tex1_st_green", new Color(0.15f, 0.33f, 0.17f), false, 0.1f).Builder; } }
-        static MeshBuilder GreenDark { get { return B("st_green_d", new Color(0.13f, 0.30f, 0.16f), false, 0.1f).Builder; } }
-        static MeshBuilder GreenLight { get { return B("st_green_l", new Color(0.17f, 0.35f, 0.17f), false, 0.1f).Builder; } }
-        static MeshBuilder Paving { get { return B("tex0_st_paving", new Color(0.42f, 0.41f, 0.38f), false, 0.15f).Builder; } }
+        static MeshBuilder Green { get { return B("tex7_st_leaf", new Color(0.17f, 0.38f, 0.18f), false, 0.0f).Builder; } }
+        static MeshBuilder GreenDark { get { return B("tex7_st_leaf_d", new Color(0.09f, 0.23f, 0.11f), false, 0.0f).Builder; } }
+        static MeshBuilder GreenLight { get { return B("tex7_st_leaf_l", new Color(0.26f, 0.47f, 0.20f), false, 0.0f).Builder; } }
+        static MeshBuilder Paving { get { return B("tex0_st_paving", new Color(0.47f, 0.45f, 0.41f), false, 0.08f).Builder; } }
         static MeshBuilder PavingDark { get { return B("tex0_st_paving_d", new Color(0.34f, 0.33f, 0.31f), false, 0.15f).Builder; } }
         static MeshBuilder PavingWarm { get { return B("tex0_st_paving_w", new Color(0.48f, 0.41f, 0.32f), false, 0.15f).Builder; } }
         static MeshBuilder Trunk { get { return B("st_trunk", new Color(0.30f, 0.22f, 0.16f), true, 0.1f).Builder; } }
@@ -106,9 +106,9 @@ namespace KaohsiungSim.MapStreaming
         static MeshBuilder Wood { get { return B("st_wood", new Color(0.46f, 0.33f, 0.22f), false, 0.15f).Builder; } }
         // 紋理桶：tex0 鋪面2m磚 / tex1 草 / tex2 菱形瓦 / tex3 紅磚 /
         // tex4 洗石子 / tex5 鋁板 / tex6 混凝土（SimMaterials 程序紋理）
-        static MeshBuilder CanopyTop { get { return B("tex5_station_canopy", new Color(0.74f, 0.74f, 0.71f), true, 0.35f).Builder; } }
-        static MeshBuilder CanopyUnder { get { return B("tex5_station_canopy_under", new Color(0.64f, 0.60f, 0.53f), false, 0.2f).Builder; } }
-        static MeshBuilder GreenHill { get { return B("tex1_st_greenhill", new Color(0.18f, 0.36f, 0.19f), false, 0.1f).Builder; } }
+        static MeshBuilder CanopyTop { get { return B("tex5_station_canopy", new Color(0.64f, 0.63f, 0.59f), true, 0.25f).Builder; } }
+        static MeshBuilder CanopyUnder { get { return B("tex5_station_canopy_under", new Color(0.76f, 0.72f, 0.64f), false, 0.15f).Builder; } }
+        static MeshBuilder GreenHill { get { return B("tex1_st_greenhill", new Color(0.15f, 0.33f, 0.16f), false, 0.0f).Builder; } }
         static MeshBuilder RoofTile { get { return B("tex2_st_rooftile", new Color(0.34f, 0.35f, 0.33f), true, 0.2f).Builder; } }
         static MeshBuilder BrickTex { get { return B("tex3_khs_brick", new Color(0.66f, 0.30f, 0.22f), true, 0.15f).Builder; } }
         static MeshBuilder WashStone { get { return B("tex4_oldstation_wall", new Color(0.74f, 0.71f, 0.65f), true, 0.15f).Builder; } }
@@ -220,7 +220,7 @@ namespace KaohsiungSim.MapStreaming
         /// 降飽和綠，非菱形傘）。</summary>
         static void Tree(Vector2 at, float baseY, float scale, int variant)
         {
-            float trunkH = 2.4f * scale;
+            float trunkH = 3.1f * scale;
             Vector3 baseP = new Vector3(at.x, baseY, at.y);
             Vector3 fork = baseP + new Vector3(
                 (Hash01(at.x, at.y, 1f) - 0.5f) * 0.5f * scale,
@@ -228,12 +228,12 @@ namespace KaohsiungSim.MapStreaming
             Trunk.AddSweepTube(new List<Vector3>
                 { baseP, baseP + Vector3.up * (trunkH * 0.55f), fork },
                 0.21f * scale, 0.12f * scale, 6);
-            int clusters = 5 + variant % 3; // 5-7 團
+            int clusters = 8 + variant % 3; // v65 8-10 小團葉簇
             for (int i = 0; i < clusters; i++)
             {
                 float a = i * 2.399f + variant * 0.7f; // 黃金角錯落
-                float dist = (i == 0 ? 0.25f : 0.95f + Hash01(at.x, at.y, i) * 0.75f) * scale;
-                float cy = baseY + trunkH + (1.15f + Hash01(at.y, at.x, i + 9) * 1.15f) * scale;
+                float dist = (i == 0 ? 0.2f : 0.75f + Hash01(at.x, at.y, i) * 0.85f) * scale;
+                float cy = baseY + trunkH + (0.9f + Hash01(at.y, at.x, i + 9) * 1.7f) * scale;
                 Vector3 c = new Vector3(at.x + Mathf.Cos(a) * dist, cy,
                     at.y + Mathf.Sin(a) * dist);
                 Trunk.AddSweepTube(new List<Vector3> { fork,
@@ -241,8 +241,8 @@ namespace KaohsiungSim.MapStreaming
                     0.09f * scale, 0.045f * scale, 5);
                 MeshBuilder canopy = (variant + i) % 3 == 0 ? Green
                     : (variant + i) % 3 == 1 ? GreenLight : GreenDark;
-                float r = (1.05f + Hash01(at.x + i, at.y, 3f) * 0.55f) * scale;
-                canopy.AddCanopy(c, r, r * 0.78f, 8);
+                float r = (0.62f + Hash01(at.x + i, at.y, 3f) * 0.45f) * scale;
+                canopy.AddCanopy(c, r, r * 0.72f, 9);
             }
         }
 
@@ -434,10 +434,10 @@ namespace KaohsiungSim.MapStreaming
 
         static readonly Color[] PeopleColors =
         {
-            new Color(0.85f, 0.30f, 0.25f), new Color(0.20f, 0.45f, 0.80f),
-            new Color(0.95f, 0.75f, 0.20f), new Color(0.30f, 0.65f, 0.40f),
-            new Color(0.90f, 0.90f, 0.92f), new Color(0.25f, 0.25f, 0.30f),
-            new Color(0.85f, 0.55f, 0.75f), new Color(0.15f, 0.60f, 0.65f),
+            new Color(0.62f, 0.30f, 0.26f), new Color(0.28f, 0.40f, 0.58f),
+            new Color(0.72f, 0.58f, 0.30f), new Color(0.34f, 0.48f, 0.36f),
+            new Color(0.78f, 0.77f, 0.74f), new Color(0.28f, 0.28f, 0.32f),
+            new Color(0.64f, 0.48f, 0.52f), new Color(0.30f, 0.50f, 0.52f),
         };
 
         /// <summary>靜態候車/行人（低多邊形，位置近似，非即時 NPC）。</summary>
@@ -560,7 +560,7 @@ namespace KaohsiungSim.MapStreaming
         static bool GreenInside(float x, float z)
         {
             if (!CanopyInside(x, z)) return false;
-            if (CanopyQ(x, z) > 0.90f) return false; // 綠丘覆蓋約 0.88（離線格網估算）
+            if (CanopyQ(x, z) > 0.955f) return false; // v65 綠丘覆至邊緣，刪寬白邊帶
             if (Mathf.Abs(z + 42f) < 4.6f) return false;   // 東西步道
             if (Mathf.Abs(z + 34.5f) < 2.2f) return false; // 自行車道
             if (Mathf.Abs(x - 42f) < 3.8f && z > -150f) return false; // 南北步道
@@ -570,8 +570,9 @@ namespace KaohsiungSim.MapStreaming
         static float GreenHeight(float x, float z)
         {
             return CanopyHeight(x, z) + 0.42f
-                + 0.35f * Mathf.Sin(x * 0.021f + z * 0.013f)
-                + 0.25f * Mathf.Sin(x * 0.007f - z * 0.017f);
+                + 0.85f * Mathf.Sin(x * 0.021f + z * 0.013f)
+                + 0.60f * Mathf.Sin(x * 0.007f - z * 0.017f)
+                + 0.35f * Mathf.Sin(x * 0.045f - z * 0.031f);
         }
 
         /// <summary>沿高度場的步道帶（分段四邊形+路緣掃掠管）。</summary>
@@ -667,6 +668,41 @@ namespace KaohsiungSim.MapStreaming
                 3f, Colored("st_bikepath", new Color(0.50f, 0.24f, 0.19f)));
             HillPath(new Vector2(42f, -148f), new Vector2(42f, 108f),
                 6f, PavingWarm);
+            // v65 綠丘曲線散步道（照片：白色曲線步道蜿蜒綠坡）+
+            // 植栽色帶（深淺灌木帶交錯，打破均勻綠薄餅）
+            for (int seg = 0; seg < 16; seg++)
+            {
+                float x0 = -250f + seg * 38f, x1 = x0 + 38f;
+                HillPath(new Vector2(x0, -96f + Mathf.Sin(seg * 0.9f) * 16f),
+                    new Vector2(x1, -96f + Mathf.Sin((seg + 1) * 0.9f) * 16f),
+                    3.2f, Paving);
+                HillPath(new Vector2(x0, 22f + Mathf.Cos(seg * 0.8f) * 14f),
+                    new Vector2(x1, 22f + Mathf.Cos((seg + 1) * 0.8f) * 14f),
+                    3.2f, Paving);
+            }
+            for (float gx = -240f; gx <= 345f; gx += 24f)
+            {
+                Vector2 p1 = new Vector2(gx, -52f);
+                Vector2 p2 = new Vector2(gx + 12f, -32f);
+                if (GreenInside(p1.x, p1.y))
+                    Tree(p1, GreenHeight(p1.x, p1.y), 0.95f, (int)gx);
+                if (GreenInside(p2.x, p2.y))
+                    Tree(p2, GreenHeight(p2.x, p2.y), 0.9f, (int)gx + 7);
+            }
+            int band = 0;
+            for (float gx = -255f; gx <= 350f; gx += 13f)
+                for (float gz = -200f; gz <= 105f; gz += 15f)
+                {
+                    band++;
+                    float wob = Mathf.Sin(gx * 0.018f + gz * 0.011f);
+                    if (wob < 0.25f) continue;
+                    Vector2 p = new Vector2(gx + ((band * 17) % 7) - 3f,
+                        gz + ((band * 23) % 7) - 3f);
+                    if (!GreenInside(p.x, p.y)) continue;
+                    if (Mathf.Abs(p.y + 96f - Mathf.Sin(p.x * 0.024f) * 16f) < 4f) continue;
+                    Shrub(p, GreenHeight(p.x, p.y),
+                        1.9f + (band % 3) * 0.6f, band);
+                }
             // 草丘起伏+植栽（貼合高度場，避步道由 GreenInside 保證）
             // v59 步距依品質級放大（GreenHillPlantStepScaleFor；
             // High/Ultra 1.0 與 v58 相同）
@@ -683,10 +719,17 @@ namespace KaohsiungSim.MapStreaming
                     mound++;
                     if (!GreenInside(p.x, p.y)) continue;
                     float y = GreenHeight(p.x, p.y);
-                    float r = 4.5f + (mound % 4) * 1.1f;
-                    (mound % 2 == 0 ? Green : GreenLight).AddCanopy(
-                        new Vector3(p.x, y + 0.15f, p.y), r,
-                        0.8f + (mound % 3) * 0.35f, 8);
+                    // v65 刪扁圓盤草丘（鳥瞰呈綠色圓點陣）；改不規則
+                    // 灌木叢塊+地被色帶，色相隨位置變化
+                    for (int k = 0; k < 4; k++)
+                    {
+                        float a = k * 1.7f + mound * 0.6f;
+                        Vector2 q = p + new Vector2(Mathf.Cos(a),
+                            Mathf.Sin(a)) * (k == 0 ? 0f : 2.6f + (k % 2) * 1.4f);
+                        if (!GreenInside(q.x, q.y)) continue;
+                        Shrub(q, GreenHeight(q.x, q.y),
+                            2.4f + ((mound + k) % 3) * 0.8f, mound + k);
+                    }
                 }
             int treeIdx = 0;
             for (float gx = -255f; gx <= 345f; gx += 26f * plantScale)
@@ -845,10 +888,10 @@ namespace KaohsiungSim.MapStreaming
             Vector3 b = new Vector3(x1, CanopyHeight(x1, z1), z1);
             Vector3 a2 = a - Vector3.up * 1.55f;
             Vector3 b2 = b - Vector3.up * 1.55f;
-            // winding 依邊方向由呼叫端排序，法線朝外
-            White.AddQuad(a, b, b2, a2);
-            // 邊緣壓條管（波浪邊收邊）
-            Steel.AddSweepTube(new List<Vector3> { a, b }, 0.16f, 0.16f, 5);
+            // v65 fascia 改暖灰鋁板（舊版純白厚板如飛碟邊）+上下壓條
+            CanopyUnder.AddQuad(a, b, b2, a2);
+            Steel.AddSweepTube(new List<Vector3> { a, b }, 0.14f, 0.14f, 5);
+            DarkSteel.AddSweepTube(new List<Vector3> { a2, b2 }, 0.10f, 0.10f, 5);
         }
 
         static void RailEdge(float x0, float z0, float x1, float z1)
@@ -1212,12 +1255,19 @@ namespace KaohsiungSim.MapStreaming
             Paving.AddRing(fountain, 8.0f, 8.8f, 1.08f, 28);
             // 鯉魚：紅色流線身（扁長 canopy 旋轉）+尾鰭+水柱
             MeshBuilder koi = Colored("st_koi", new Color(0.85f, 0.22f, 0.16f), true);
-            koi.AddOrientedBox(new Vector3(42f, 2.5f, -216f),
-                new Vector3(1.5f, 1.15f, 6.4f),
-                Quaternion.Euler(-24f, 18f, 0f));
-            koi.AddOrientedBox(new Vector3(40.6f, 1.55f, -219.2f),
-                new Vector3(2.6f, 0.28f, 1.9f),
-                Quaternion.Euler(18f, 18f, 0f));
+            // v65 鯉魚流線身：弧形掃掠收分（刪紅色方盒）
+            koi.AddSweepTube(new List<Vector3> {
+                new Vector3(40.4f, 1.35f, -219.6f),
+                new Vector3(41.2f, 2.15f, -217.8f),
+                new Vector3(42.3f, 2.95f, -215.6f),
+                new Vector3(43.1f, 3.35f, -213.8f) }, 0.62f, 0.30f, 9);
+            koi.AddOrientedBox(new Vector3(40.2f, 1.30f, -220.1f),
+                new Vector3(2.3f, 0.16f, 1.5f),
+                Quaternion.Euler(24f, 18f, 0f));
+            foreach (float fx in new[] { 41.0f, 43.2f })
+                koi.AddOrientedBox(new Vector3(fx, 2.35f, -216.6f),
+                    new Vector3(1.15f, 0.14f, 0.8f),
+                    Quaternion.Euler(0f, fx < 42f ? -35f : 35f, 18f));
             White.AddCanopy(new Vector3(43.2f, 3.15f, -213.6f), 0.55f, 0.5f, 8);
             for (int i = 0; i < 8; i++)
             {
@@ -1252,6 +1302,24 @@ namespace KaohsiungSim.MapStreaming
             Person(new Vector2(55f, -226f), 0.2f, 3, false);
             Person(new Vector2(42f, -202f), 0.2f, 4, false);
             Person(new Vector2(19.5f, -210f), 0.2f, 6, true);
+            // v65 廣場生活感：旅客群組/行李箱/植栽列/資訊亭
+            for (int i = 0; i < 16; i++)
+            {
+                float px = -14f + (i * 37 % 112);
+                float pz = -234f + (i * 29 % 38);
+                if (Mathf.Abs(px - 42f) < 11f && Mathf.Abs(pz + 216f) < 11f) continue;
+                Person(new Vector2(px, pz), 0.2f, i, i % 5 == 0);
+                if (i % 3 == 0)
+                    Colored("st_luggage_" + (i % 4),
+                        PeopleColors[i % PeopleColors.Length]).AddBox(
+                        new Vector3(px + 0.55f, 0.55f, pz),
+                        new Vector3(0.45f, 0.7f, 0.28f), i * 23f);
+            }
+            foreach (float x in new[] { -10f, 14f, 70f, 94f })
+            {
+                Planter(new Vector2(x, -208f), 0.2f, 90f, (int)x);
+                Planter(new Vector2(x, -226f), 0.2f, 90f, (int)x + 3);
+            }
 
             // 細節密度：車阻/植栽槽/導盲磚帶/人孔蓋/資訊牌（合併桶）
             for (float x = -20f; x <= 104f; x += 12.4f)
@@ -1566,6 +1634,45 @@ namespace KaohsiungSim.MapStreaming
                 VerticalSign(shops[i], new Vector2(x - 13.5f, -271.8f), north,
                     shopColors[i]);
                 Person(new Vector2(x + 4f, -269f), 0f, i, false);
+            }
+
+            // v65 建國三路速食一條街（查證 2025 自由時報：肯德基/
+            // 吉野家/麥當勞/漢堡王/SUKIYA 卅多公尺五家，位置近似）
+            string[] fast = { "肯德基", "吉野家", "麥當勞", "漢堡王", "SUKIYA" };
+            Color[] fastC = { new Color(0.80f,0.12f,0.12f),
+                new Color(0.90f,0.45f,0.10f), new Color(0.85f,0.15f,0.12f),
+                new Color(0.55f,0.30f,0.15f), new Color(0.85f,0.55f,0.10f) };
+            for (int i = 0; i < fast.Length; i++)
+            {
+                float x = -148f + i * 27f;
+                Glass.AddBox(new Vector3(x, 2.0f, -274.2f),
+                    new Vector3(20f, 3.4f, 0.15f), 0f);
+                for (int k = -2; k <= 2; k++)
+                    Cream.AddCylinder(new Vector3(x + k * 5f, 0f, -272.6f),
+                        0.22f, 4.6f, 7);
+                Cream.AddBox(new Vector3(x, 4.75f, -273.6f),
+                    new Vector3(23f, 0.35f, 2.6f), 0f);
+                SignBoard(fast[i], new Vector3(x, 6.2f, -273.4f), north,
+                    15f, 2.4f, fastC[i], Color.white, 1.8f);
+                VerticalSign(fast[i], new Vector2(x - 12f, -271.8f), north,
+                    fastC[i]);
+                Person(new Vector2(x + 3f, -269f), 0f, i + 2, false);
+                Person(new Vector2(x - 4f, -270f), 0f, i + 5, false);
+            }
+            // v65 中山路八連棟老屋（查證：1955 蕭佛助、仿柯林斯柱式
+            // 分割、獎盃/勳章飾，站前中山路東側位置近似）
+            for (int i = 0; i < 8; i++)
+            {
+                float z = -292f - i * 11f;
+                Cream.AddBox(new Vector3(52f, 5.2f, z),
+                    new Vector3(0.5f, 10.4f, 10.4f), 0f);
+                for (int k = 0; k < 3; k++)
+                    White.AddCylinder(new Vector3(51.6f, 1.2f,
+                        z - 3.6f + k * 3.6f), 0.30f, 8.6f, 8);
+                White.AddBox(new Vector3(51.7f, 10.7f, z),
+                    new Vector3(0.7f, 0.6f, 10.8f), 0f);
+                Glass.AddBox(new Vector3(51.7f, 2.0f, z),
+                    new Vector3(0.2f, 3.2f, 6.5f), 0f);
             }
 
             // 高雄站前保安宮（OSM -63,-282）：紅柱+燕尾脊屋頂近似
