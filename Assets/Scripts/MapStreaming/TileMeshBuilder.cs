@@ -311,40 +311,82 @@ namespace KaohsiungSim.MapStreaming
             }
             getBucket(key, color, false, 0.15f).Builder.AddRibbon(f.Points, width, y);
 
-            // v10 標線（台灣道路近似）：主要路雙黃中心線+白邊線+車道虛線+
-            // 路緣紅線段（禁停，間歇）；次要寬路白中心虛線。全部合併分桶。
+            // v69 標線依台灣道路斷面推導（RoadSectionLogic，路寬為
+            // 等級估計值、非逐路實測）：主幹道中央分隔島+每向 2 車道、
+            // 次幹道雙黃線+快車道+慢車道實線、窄路中心虛線；另加
+            // 輪跡磨耗帶與紅/黃路緣線交替段。全部合併分桶。
             if (!isPath && width >= 7f)
             {
                 MeshBuilder marking = getBucket("marking", SimPalette.RoadMarking, false, 0.15f).Builder;
                 float my = y + 0.05f;
+                RoadSectionLogic.Section sec = RoadSectionLogic.For(width, isMajor);
+                // 輪跡磨耗：各車道中心深色帶（標線之下、路面之上）
                 if (isMajor)
+                {
+                    MeshBuilder wear = getBucket("asphalt_wear", SimPalette.AsphaltWear, false, 0.15f).Builder;
+                    foreach (float c in sec.LaneCenterOffsets)
+                    {
+                        wear.AddRibbon(OffsetPolyline(f.Points, c), 1.7f, y + 0.015f);
+                        wear.AddRibbon(OffsetPolyline(f.Points, -c), 1.7f, y + 0.015f);
+                    }
+                    if (sec.SlowLaneCenterOffset > 0f)
+                    {
+                        // 慢車道機車輪跡（窄帶，置於慢車道中心）
+                        wear.AddRibbon(OffsetPolyline(f.Points, sec.SlowLaneCenterOffset), 0.9f, y + 0.015f);
+                        wear.AddRibbon(OffsetPolyline(f.Points, -sec.SlowLaneCenterOffset), 0.9f, y + 0.015f);
+                    }
+                }
+                if (sec.HasMedian)
+                {
+                    // 分隔島：緣石台階+植栽帶，兩端退縮讓路口淨空
+                    List<Vector2> trimmed = TrimPolyline(f.Points, 7f);
+                    if (trimmed != null)
+                    {
+                        getBucket("median_curb", SimPalette.MedianCurb, false, 0.15f).Builder
+                            .AddRibbon(trimmed, sec.MedianHalfWidth * 2f + 0.3f, y + 0.07f);
+                        getBucket("median_curb", SimPalette.MedianCurb, false, 0.15f).Builder
+                            .AddRibbon(trimmed, sec.MedianHalfWidth * 2f, y + 0.16f);
+                        getBucket("median_planting", SimPalette.MedianPlanting, false, 0.15f).Builder
+                            .AddRibbon(trimmed, sec.MedianHalfWidth * 2f - 0.6f, y + 0.21f);
+                    }
+                }
+                if (sec.DoubleYellow)
                 {
                     MeshBuilder yellow = getBucket("center_yellow", SimPalette.CenterYellow, false, 0.15f).Builder;
                     yellow.AddRibbon(OffsetPolyline(f.Points, 0.22f), 0.15f, my);
                     yellow.AddRibbon(OffsetPolyline(f.Points, -0.22f), 0.15f, my);
-                    float edge = width * 0.5f - 0.35f;
-                    marking.AddRibbon(OffsetPolyline(f.Points, edge), 0.15f, my);
-                    marking.AddRibbon(OffsetPolyline(f.Points, -edge), 0.15f, my);
-                    if (width >= 13f)
-                    {
-                        AddDashes(marking, OffsetPolyline(f.Points, width * 0.25f), 3f, 6f, 0.15f, my);
-                        AddDashes(marking, OffsetPolyline(f.Points, -width * 0.25f), 3f, 6f, 0.15f, my);
-                    }
-                    // 路緣紅線：12m 畫/18m 空的間歇段（出入口近似缺口，依 id 相位）
-                    MeshBuilder red = getBucket("curb_red", SimPalette.CurbRed, false, 0.15f).Builder;
-                    float curbEdge = width * 0.5f + 0.12f;
-                    AddDashes(red, OffsetPolyline(f.Points, curbEdge), 12f, 18f, 0.2f, y + 0.02f,
-                        Hash(f.Id, 31000) % 30);
-                    AddDashes(red, OffsetPolyline(f.Points, -curbEdge), 12f, 18f, 0.2f, y + 0.02f,
-                        Hash(f.Id, 32000) % 30);
                 }
-                else
-                {
-                    // v23 次要寬路補白邊線（原僅中心虛線，截圖讀感像無標線）
+                if (sec.CenterDash)
                     AddDashes(marking, f.Points, 3f, 6f, 0.15f, my);
-                    float edge = width * 0.5f - 0.35f;
-                    marking.AddRibbon(OffsetPolyline(f.Points, edge), 0.12f, my);
-                    marking.AddRibbon(OffsetPolyline(f.Points, -edge), 0.12f, my);
+                foreach (float d in sec.LaneDividerOffsets)
+                {
+                    AddDashes(marking, OffsetPolyline(f.Points, d), 3f, 6f, 0.15f, my);
+                    AddDashes(marking, OffsetPolyline(f.Points, -d), 3f, 6f, 0.15f, my);
+                }
+                if (sec.SlowLaneLineOffset > 0f)
+                {
+                    // 快慢車道分隔實線（台灣 10cm 白實線近似）
+                    marking.AddRibbon(OffsetPolyline(f.Points, sec.SlowLaneLineOffset), 0.12f, my);
+                    marking.AddRibbon(OffsetPolyline(f.Points, -sec.SlowLaneLineOffset), 0.12f, my);
+                }
+                if (sec.EdgeLineOffset > 0f)
+                {
+                    marking.AddRibbon(OffsetPolyline(f.Points, sec.EdgeLineOffset), 0.15f, my);
+                    marking.AddRibbon(OffsetPolyline(f.Points, -sec.EdgeLineOffset), 0.15f, my);
+                }
+                if (isMajor)
+                {
+                    // 路緣紅線（禁停）與黃線（臨停）交替段，依 id 相位錯開
+                    MeshBuilder red = getBucket("curb_red", SimPalette.CurbRed, false, 0.15f).Builder;
+                    MeshBuilder curbYellow = getBucket("curb_yellow", SimPalette.CurbYellow, false, 0.15f).Builder;
+                    float curbEdge = width * 0.5f + 0.12f;
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        float phase = Hash(f.Id, side < 0 ? 31000 : 32000) % 30;
+                        List<Vector2> line = OffsetPolyline(f.Points, curbEdge * side);
+                        AddDashes(red, line, 12f, 18f, 0.2f, y + 0.02f, phase);
+                        AddDashes(curbYellow, line, 9f, 21f, 0.2f, y + 0.02f, phase + 15f);
+                    }
                 }
             }
 
@@ -733,13 +775,45 @@ namespace KaohsiungSim.MapStreaming
                     Vector2 s = arm.Node + arm.Dir * (offset + 2.3f);
                     marking.AddFlatQuad(new Vector3(s.x, 0f, s.y), fwd,
                         arm.Width - 1.2f, 0.4f, 0.19f);
-                    // v12 機車待轉格（停止線外側白框，台灣路口近似）
+                    // v12 機車待轉格（停止線外側白框，台灣路口近似）；
+                    // v69 補齊左右兩側框線（舊版只有前後兩條，讀感像
+                    // 兩條雜線而非待轉格）
                     Vector2 boxC = arm.Node + arm.Dir * (offset + 4.6f)
                                    + perp * (arm.Width * 0.28f);
                     float bw = Mathf.Min(4.2f, arm.Width * 0.42f);
                     marking.AddFlatQuad(new Vector3(boxC.x, 0f, boxC.y), fwd, bw, 0.25f, 0.195f);
                     Vector2 boxB = boxC + arm.Dir * 2.4f;
                     marking.AddFlatQuad(new Vector3(boxB.x, 0f, boxB.y), fwd, bw, 0.25f, 0.195f);
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        Vector2 boxS = boxC + arm.Dir * 1.2f + perp * (bw * 0.5f * side);
+                        marking.AddFlatQuad(new Vector3(boxS.x, 0f, boxS.y), fwd, 0.25f, 2.65f, 0.195f);
+                    }
+                    // v69 車道方向箭頭（直行）：來車側（-perp）各車道中心、
+                    // 停止線後方，箭頭朝路口（-Dir）。位置由斷面推導，
+                    // 非實測標線；路段太短不硬畫。
+                    if (offset + 10f <= arm.SegLen)
+                    {
+                        RoadSectionLogic.Section armSec =
+                            RoadSectionLogic.For(arm.Width, true);
+                        Vector3 head = new Vector3(-arm.Dir.x, 0f, -arm.Dir.y);
+                        foreach (float lc in armSec.LaneCenterOffsets)
+                        {
+                            Vector2 ac = arm.Node + arm.Dir * (offset + 8.2f)
+                                         - perp * lc;
+                            marking.AddFlatQuad(new Vector3(ac.x, 0f, ac.y),
+                                head, 0.45f, 2.4f, 0.195f);
+                            Vector2 tip = ac - arm.Dir * 1.2f;
+                            for (int side = -1; side <= 1; side += 2)
+                            {
+                                Vector2 hd = (-arm.Dir * 0.64f
+                                              + perp * (0.77f * side)).normalized;
+                                Vector2 hc = tip - hd * 0.55f;
+                                marking.AddFlatQuad(new Vector3(hc.x, 0f, hc.y),
+                                    new Vector3(hd.x, 0f, hd.y), 0.4f, 1.1f, 0.195f);
+                            }
+                        }
+                    }
                     // v12 號誌桿（路口右側、燈面朝來車；位置近似非實測）
                     if (budget.Signals < 40)
                     {
@@ -1158,6 +1232,38 @@ namespace KaohsiungSim.MapStreaming
                 }
                 acc += len;
             }
+        }
+
+        /// <summary>
+        /// v69 折線兩端各退縮 trim 公尺（分隔島路口淨空用）。
+        /// 總長不足退縮兩倍加最小島長 8m 時回傳 null 不畫，
+        /// 規則與 RoadSectionLogic.MedianTrim 一致。
+        /// </summary>
+        static List<Vector2> TrimPolyline(List<Vector2> points, float trim)
+        {
+            float total = 0f;
+            for (int i = 0; i < points.Count - 1; i++)
+                total += (points[i + 1] - points[i]).magnitude;
+            float t;
+            if (!RoadSectionLogic.MedianTrim(total, out t)) return null;
+            var result = new List<Vector2>();
+            float acc = 0f;
+            for (int i = 0; i < points.Count - 1; i++)
+            {
+                Vector2 a = points[i], b = points[i + 1];
+                float len = (b - a).magnitude;
+                if (len < 0.01f) continue;
+                float s0 = Mathf.Max(trim - acc, 0f);
+                float s1 = Mathf.Min(total - trim - acc, len);
+                if (s1 > s0)
+                {
+                    Vector2 dir = (b - a) / len;
+                    if (result.Count == 0) result.Add(a + dir * s0);
+                    result.Add(a + dir * s1);
+                }
+                acc += len;
+            }
+            return result.Count >= 2 ? result : null;
         }
 
         static List<Vector2> OffsetPolyline(List<Vector2> points, float offset)
