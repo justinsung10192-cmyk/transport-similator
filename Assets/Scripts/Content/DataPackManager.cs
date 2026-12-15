@@ -18,7 +18,10 @@ namespace KaohsiungSim.Content
     /// </summary>
     public class DataPackManager : MonoBehaviour
     {
+        // v63：Cloudflare 穩定端點為主、GitHub raw 備援。
         public const string DefaultVersionUrl =
+            "https://kaohsiung-sim-update.justinsung1019-2.workers.dev/update/version.json";
+        public const string FallbackVersionUrl =
             "https://raw.githubusercontent.com/justinsung10192-cmyk/transport-similator/main/update/version.json";
 
         /// <summary>狀態文字（下載進度/完成）；空字串表示隱藏。</summary>
@@ -27,6 +30,7 @@ namespace KaohsiungSim.Content
         public int InstalledThisRun { get; private set; }
 
         int appVersionCode;
+        bool catalogFetched;
 
         /// <summary>appVersionCode 由 App 層傳入（Content 不反向依賴 UI 的 UpdateChecker）。</summary>
         public void StartCheck(int versionCode = 0)
@@ -42,18 +46,28 @@ namespace KaohsiungSim.Content
 
         IEnumerator CheckAndUpdate()
         {
-            string url = Environment.GetEnvironmentVariable("KSIM_VERSION_URL");
-            if (string.IsNullOrEmpty(url)) url = DefaultVersionUrl;
-            yield return CheckCatalog(url);
-            string json = null;
-            using (var req = UnityWebRequest.Get(url))
+            string envUrl = Environment.GetEnvironmentVariable("KSIM_VERSION_URL");
+            string[] urls = string.IsNullOrEmpty(envUrl)
+                ? new[] { DefaultVersionUrl, FallbackVersionUrl }
+                : new[] { envUrl };
+            foreach (string u in urls)
             {
-                req.timeout = 10;
-                yield return req.SendWebRequest();
-                if (req.result == UnityWebRequest.Result.Success)
-                    json = req.downloadHandler.text;
-                else
-                    Debug.Log("[DataPack] CHECK failed (offline?): " + req.error);
+                catalogFetched = false;
+                yield return CheckCatalog(u);
+                if (catalogFetched) break;
+            }
+            string json = null;
+            foreach (string url in urls)
+            {
+                using (var req = UnityWebRequest.Get(url))
+                {
+                    req.timeout = 10;
+                    yield return req.SendWebRequest();
+                    if (req.result == UnityWebRequest.Result.Success)
+                    { json = req.downloadHandler.text; break; }
+                    Debug.Log("[DataPack] CHECK failed " + url
+                        + " (offline?): " + req.error);
+                }
             }
             if (json == null) { Finished = true; yield break; }
 
@@ -124,6 +138,7 @@ namespace KaohsiungSim.Content
                     Debug.Log("[Catalog] CHECK failed (offline?): " + req.error);
             }
             if (json == null) yield break;
+            catalogFetched = true;
             List<ContentPack> downloads;
             int remoteCount, entitlementCount;
             try

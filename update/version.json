@@ -1,11 +1,11 @@
 {
-  "versionCode": 62,
-  "versionName": "7.1",
-  "apkUrl": "https://muse.ai/files/1543908505467031/2412613359538213/7zm5o0ppl395v7d53iiwqc6g/KaohsiungSim-universal-v62.apk",
-  "notes": "v62 大型架構版：增量資料包/DLC、效能預算守門、自動更新卡0%修復與完整性驗證、商店receipt契約（未接線）；略過v39-v61直接更新",
-  "publishedAt": "2026-12-14T22:54:05.854080+00:00",
-  "apkSha256": "eb7fdda2e61851c2e376502dcaf85e46041215b2d6e69e4f216c6fd9097e3760",
-  "apkSizeBytes": 81942144,
+  "versionCode": 63,
+  "versionName": "7.2",
+  "apkUrl": "https://muse.ai/files/1543908505467031/2360628331180635/9x6migza23eaoytvwk2oir2x/KaohsiungSim-universal-v63.apk",
+  "notes": "v63 Cloudflare主端點+GitHub備援、資料包Cloudflare託管；自動更新卡0%修復與完整性驗證",
+  "publishedAt": "2026-12-15T00:05:07.630434+00:00",
+  "apkSha256": "2499a660a90417d66e7f4b8b19a820b1ebdf975c8fa1b73a788813a78bdd81ac",
+  "apkSizeBytes": 81950336,
   "dataPacks": [
     {
       "id": "map",

@@ -49,3 +49,21 @@
   待 GitHub Release 建立後換穩定連結。
 - 回歸：catalog/datapack/update_integrity + check_csharp PASS。
 - 未驗證：真機經 Cloudflare 下載資料包、v63 建置/截圖/打包發布。
+
+## 07:48 輪補記：v63 建置＋發布完成（2026-12-15）
+- Linux player 建置成功（errors=0），截圖自測 menu/driving 親檢正常；
+  player.log：[Update] current=63 latest=62、FareTest PASS、無 Exception；
+  DataPack 經 Cloudflare 實際下載安裝 map v1（2036 檔）＋audio v1（45 檔）。
+- Android 匯出首次失敗：proxy 環境變數讓 sdkmanager Java tunneling 崩潰
+  （Failed to update Android SDK package list）；unset proxy 後匯出成功。
+  之後 Unity Android batchmode 一律先 unset proxy（比照 pack 腳本）。
+- pack_apk_v63.sh 打包成功：81,950,336 bytes，sha256
+  2499a660a90417d66e7f4b8b19a820b1ebdf975c8fa1b73a788813a78bdd81ac，
+  雙架構 libil2cpp 重編、簽名 v2/v3 驗證通過、versionCode 63/7.2。
+- 發布：APK 上傳 Muse 儲存（2026-12-17 00:05 UTC 到期）；
+  GitHub 連接器無 create-release 工具、gh 未登入，GitHub Release
+  穩定連結仍待建立（到期前須換連結或完成 Release）。
+  version.json v63 已發布 Cloudflare 並讀回驗證，catalog 200；
+  GitHub 備援同批同步。
+- 未真機驗證：v63 自動更新下載安裝、觸控/幀率/廣播、JSON 壓縮讀取。
+  driving 截圖頂部資料包通知與路線標題文字重疊（小瑕疵，待修）。

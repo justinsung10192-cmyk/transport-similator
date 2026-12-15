@@ -17,10 +17,14 @@ namespace KaohsiungSim.UI
     /// </summary>
     public class UpdateChecker : MonoBehaviour
     {
-        public const int CurrentVersionCode = 62;
-        public const string CurrentVersionName = "7.1";
-        const string VersionUrl =
-            "https://raw.githubusercontent.com/justinsung10192-cmyk/transport-similator/main/update/version.json";
+        public const int CurrentVersionCode = 63;
+        public const string CurrentVersionName = "7.2";
+        // v63：Cloudflare 穩定端點為主、GitHub raw 備援（任一成功即用）。
+        static readonly string[] VersionUrls =
+        {
+            "https://kaohsiung-sim-update.justinsung1019-2.workers.dev/update/version.json",
+            "https://raw.githubusercontent.com/justinsung10192-cmyk/transport-similator/main/update/version.json",
+        };
 
         GameObject panel;
         Text bodyLabel;
@@ -59,18 +63,26 @@ namespace KaohsiungSim.UI
         IEnumerator Check()
         {
             // 自測/離線不打擾：失敗靜默（log 留痕）
-            using (var req = UnityWebRequest.Get(VersionUrl))
+            JsonValue root = null;
+            foreach (string versionUrl in VersionUrls)
             {
-                req.timeout = 10;
-                yield return req.SendWebRequest();
-                if (req.result != UnityWebRequest.Result.Success)
+                using (var req = UnityWebRequest.Get(versionUrl))
                 {
-                    Debug.Log("[Update] check failed: " + req.error);
-                    yield break;
+                    req.timeout = 10;
+                    yield return req.SendWebRequest();
+                    if (req.result != UnityWebRequest.Result.Success)
+                    {
+                        Debug.Log("[Update] check failed " + versionUrl
+                            + ": " + req.error);
+                        continue;
+                    }
+                    try { root = JsonMini.Parse(req.downloadHandler.text); }
+                    catch (System.Exception e)
+                    { Debug.Log("[Update] parse failed: " + e.Message); }
+                    if (root != null) break;
                 }
-                JsonValue root = null;
-                try { root = JsonMini.Parse(req.downloadHandler.text); }
-                catch (System.Exception e) { Debug.Log("[Update] parse failed: " + e.Message); }
+            }
+            {
                 if (root == null) yield break;
                 int latest = (int)root.GetNumber("versionCode", 0);
                 apkUrl = root.GetString("apkUrl", null);
