@@ -13,6 +13,7 @@ namespace KaohsiungSim.NPC
     /// 2) 路口穿越行人 4 名：綁定 v20 號誌註冊點，站在路緣等候，
     ///    平行車流相位綠燈（行人綠燈近似）時以約 1.25m/s 穿越約 13m；
     ///    穿越線位置由號誌點推導近似，非逐路口實測斑馬線。
+    /// v72 起行人性格/路緣張望/公車逼近退回或加速/行人道避讓。
     /// v71 起與玩家公車碰撞（被撞倒地計時後回收）；不與 NPC 車流
     /// 碰撞、不進騎樓；捷運模式不生成。
     /// 暫停（timeScale=0）時同步凍結。
@@ -36,6 +37,10 @@ namespace KaohsiungSim.NPC
             public bool Crossing;
             public float WaitTimer;
             public float DownTimer;  // v71 被撞倒地剩餘秒數
+            public int Profile;      // v72 行人性格（NpcBehaviorLogic）
+            public float Hesitate;   // v72 路緣張望剩餘（-1 未開始）
+            public float Avoid;      // v72 行人道避讓橫向偏移（平滑）
+            public bool TestFrozen;  // v72 撞擊自測凍結（不步行/不回收/不避讓）
         }
 
         const int SidewalkCount = 6;
@@ -46,6 +51,7 @@ namespace KaohsiungSim.NPC
         readonly List<Walker> walkers = new List<Walker>();
         System.Random rng;
         float playerS, playerSTimer;
+        Vector3 prevPlayerPos; float playerSpeed; // v72 估玩家車速（穿越反應）
         bool logged, crossLogged;
 
         static readonly Color[] Clothes =
@@ -78,9 +84,11 @@ namespace KaohsiungSim.NPC
                     S = playerS + offsets[i],
                     Sign = i % 2 == 0 ? 1 : -1,
                     Side = i % 3 == 0 ? -1f : 1f,
+                    Profile = RollProfile(),
                     Speed = 1.1f + (float)rng.NextDouble() * 0.5f,
                     Phase = (float)rng.NextDouble() * 6.28f,
                 };
+                w.Speed = NpcBehaviorLogic.WalkSpeed(w.Profile, w.Speed);
                 w.Go = BuildPerson(i, w);
                 walkers.Add(w);
                 PlaceSidewalk(w);
@@ -88,8 +96,11 @@ namespace KaohsiungSim.NPC
             for (int i = 0; i < CrosserCount; i++)
             {
                 var w = new Walker { Crosser = true, WaitTimer = i * 3f,
+                                     Profile = RollProfile(),
+                                     Hesitate = -1f,
                                      Speed = 1.25f,
                                      Phase = (float)rng.NextDouble() * 6.28f };
+                w.Speed = NpcBehaviorLogic.WalkSpeed(w.Profile, w.Speed);
                 w.Go = BuildPerson(SidewalkCount + i, w);
                 w.Go.SetActive(false);
                 walkers.Add(w);
@@ -104,6 +115,12 @@ namespace KaohsiungSim.NPC
         {
             if (walkers.Count == 0 || player == null) return;
             float dt = Mathf.Min(Time.deltaTime, 0.1f);
+            if (dt > 0.001f)
+            {
+                float inst = Vector3.Distance(player.position, prevPlayerPos) / dt;
+                playerSpeed = Mathf.Lerp(playerSpeed, Mathf.Min(inst, 30f), 0.25f);
+            }
+            prevPlayerPos = player.position;
             playerSTimer -= dt;
             if (playerSTimer <= 0f)
             {
@@ -113,6 +130,7 @@ namespace KaohsiungSim.NPC
             }
             foreach (Walker w in walkers)
             {
+                if (w.TestFrozen && w.DownTimer <= 0f) continue;
                 if (w.DownTimer > 0f)
                 {
                     // v71 倒地中：計時結束後起身回收（穿越者離場、
@@ -145,6 +163,16 @@ namespace KaohsiungSim.NPC
                                 : -(50f + (float)rng.NextDouble() * 70f)),
                             8f, direction.PathLength - 8f);
                     }
+                    // v72 與對向行人接近時橫向讓開
+                    float avoidTarget = 0f;
+                    foreach (Walker o in walkers)
+                    {
+                        if (o == w || o.Crosser || o.Sign == w.Sign) continue;
+                        if (Mathf.Abs(o.Side - w.Side) > 0.1f) continue;
+                        avoidTarget = Mathf.Max(avoidTarget,
+                            NpcBehaviorLogic.SidewalkAvoidOffset(o.S - w.S, true));
+                    }
+                    w.Avoid = Mathf.MoveTowards(w.Avoid, avoidTarget, dt * 0.8f);
                     PlaceSidewalk(w);
                     Swing(w, dt, true);
                 }
@@ -195,13 +223,20 @@ namespace KaohsiungSim.NPC
             w.Side = lateralM / 5.4f; // PlaceSidewalk 以 Side*5.4 偏移
             w.Sign = 1;
             w.Speed = 0f;
+            w.Avoid = 0f;
+            w.TestFrozen = true;
             w.DownTimer = 0f;
             w.Go.SetActive(true);
             PlaceSidewalk(w);
             PublishCollision();
+            Vector3 tp = w.Go.transform.position;
             Debug.Log("[CrashTest] test pedestrian id=0 ahead="
                       + aheadM.ToString("0.0")
-                      + " lateral=" + lateralM.ToString("0.0"));
+                      + " lateral=" + lateralM.ToString("0.0")
+                      + " pos=(" + tp.x.ToString("0.0") + ","
+                      + tp.z.ToString("0.0") + ") bus=("
+                      + player.position.x.ToString("0.0") + ","
+                      + player.position.z.ToString("0.0") + ")");
             return 0;
         }
 
@@ -227,7 +262,7 @@ namespace KaohsiungSim.NPC
             Vector3 pos, forward;
             direction.PointAtDistance(w.S, out pos, out forward);
             Vector3 right = new Vector3(forward.z, 0f, -forward.x);
-            pos += right * (w.Side * 5.4f);
+            pos += right * (w.Side * (5.4f + w.Avoid));
             pos.y = 0.22f; // 人行道面近似
             w.Go.transform.position = pos;
             Vector3 travel = forward * w.Sign;
@@ -251,9 +286,27 @@ namespace KaohsiungSim.NPC
                 // 走完約 13m（10.4s＋2s 緩衝）才起步，避免綠末起步、
                 // 穿越中途變紅燈擋在路中。
                 float need = Vector3.Distance(w.From, w.To) / w.Speed + 2f;
-                if (SignalCycle.GreenRemaining(1 - w.SpotPhase, Time.time) >= need)
+                bool greenOk = SignalCycle.GreenRemaining(
+                    1 - w.SpotPhase, Time.time) >= need;
+                // v72 路緣張望猶豫：綠燈足夠後先左右看再起步
+                if (greenOk && w.Hesitate < 0f)
+                    w.Hesitate = NpcBehaviorLogic.CurbHesitation(w.Profile);
+                if (!greenOk) w.Hesitate = -1f;
+                if (greenOk && w.Hesitate > 0f)
+                {
+                    w.Hesitate -= dt;
+                    // 張望：頭部左右轉（以身體小幅轉向近似）
+                    Vector3 crossDir = (w.To - w.From).normalized;
+                    float look = Mathf.Sin(Time.time * 2.2f + w.Phase) * 35f;
+                    w.Go.transform.rotation = Quaternion.LookRotation(crossDir, Vector3.up)
+                        * Quaternion.Euler(0f, look, 0f);
+                    Swing(w, dt, false);
+                    return;
+                }
+                if (greenOk)
                 {
                     w.Crossing = true;
+                    w.Hesitate = -1f;
                     if (!crossLogged)
                     {
                         crossLogged = true;
@@ -267,6 +320,34 @@ namespace KaohsiungSim.NPC
             // 平行相位轉黃/紅時小跑加速離開路口（近似真人反應）
             float pace = SignalCycle.StateAt(1 - w.SpotPhase, Time.time) == 2
                 ? w.Speed : w.Speed * 1.6f;
+            // v72 玩家公車逼近反應：剛起步退回路緣、已深入加速通過
+            Vector3 cur = Vector3.Lerp(w.From, w.To, w.T);
+            float eta = playerSpeed > 2f
+                ? Vector3.Distance(player.position, cur) / playerSpeed
+                : 99f;
+            int react = NpcBehaviorLogic.PedCrossingReaction(
+                w.Profile, w.T, eta);
+            if (react == NpcBehaviorLogic.PedRetreat)
+            {
+                w.T -= dt * w.Speed * 1.3f / Mathf.Max(1f, dist);
+                if (w.T <= 0f)
+                {
+                    w.T = 0f;
+                    w.Crossing = false;
+                    w.Hesitate = -1f;
+                    w.Go.transform.position = w.From;
+                }
+                else
+                {
+                    w.Go.transform.position = Vector3.Lerp(w.From, w.To, w.T);
+                    Vector3 back = (w.From - w.To).normalized;
+                    w.Go.transform.rotation =
+                        Quaternion.LookRotation(back, Vector3.up);
+                    Swing(w, dt, true);
+                }
+                return;
+            }
+            if (react == NpcBehaviorLogic.PedHurry) pace *= 1.7f;
             w.T += dt * pace / Mathf.Max(1f, dist);
             if (w.T >= 1f)
             {
@@ -280,6 +361,14 @@ namespace KaohsiungSim.NPC
             Vector3 dirv = (w.To - w.From).normalized;
             w.Go.transform.rotation = Quaternion.LookRotation(dirv, Vector3.up);
             Swing(w, dt, true);
+        }
+
+        int RollProfile()
+        {
+            double r = rng.NextDouble();
+            return r < 0.3 ? NpcBehaviorLogic.Cautious
+                 : r < 0.8 ? NpcBehaviorLogic.Normal
+                 : NpcBehaviorLogic.Assertive;
         }
 
         void AssignSpot(Walker w)
@@ -307,6 +396,7 @@ namespace KaohsiungSim.NPC
             w.To = center + cross * 6.5f;
             w.T = 0f;
             w.Crossing = false;
+            w.Hesitate = -1f;
             w.Go.transform.position = w.From;
             w.Go.transform.rotation = Quaternion.LookRotation(cross, Vector3.up);
             w.Go.SetActive(true);

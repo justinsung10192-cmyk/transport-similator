@@ -16,8 +16,8 @@ namespace KaohsiungSim.UI
     /// </summary>
     public class UpdateChecker : MonoBehaviour
     {
-        public const int CurrentVersionCode = 71;
-        public const string CurrentVersionName = "8.0";
+        public const int CurrentVersionCode = 72;
+        public const string CurrentVersionName = "8.1";
         // v63：Cloudflare 穩定端點為主、GitHub raw 備援（任一成功即用）。
         static readonly string[] VersionUrls =
         {

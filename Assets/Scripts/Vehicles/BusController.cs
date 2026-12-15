@@ -181,15 +181,26 @@ namespace KaohsiungSim.Vehicles
                 }
             }
 
-            // v71 行人碰撞：行人圓 vs 公車 OBB
+            // v71 行人碰撞：行人圓 vs 公車 OBB；v72 掃掠取樣
+            // （前一幀位置/中點/本幀）防低幀率高速穿透行人
+            Vector3 prevPos = transform.position;
             foreach (CollisionWorld.DynPedestrian ped in CollisionWorld.Pedestrians)
             {
                 float dx = ped.Pos.x - pos.x, dz = ped.Pos.z - pos.z;
-                if (dx * dx + dz * dz > 9f * 9f) continue;
-                float nx, nz, depth;
-                if (!CollisionLogic.TryCircleObbOverlap(
-                        ped.Pos.x, ped.Pos.z, 0.35f, busObb,
-                        out nx, out nz, out depth)) continue;
+                if (dx * dx + dz * dz > 12f * 12f) continue;
+                bool overlap = false;
+                for (int sample = 0; sample < 3 && !overlap; sample++)
+                {
+                    float t = sample * 0.5f;
+                    var swept = busObb;
+                    swept.Cx = Mathf.Lerp(prevPos.x, pos.x, t);
+                    swept.Cz = Mathf.Lerp(prevPos.z, pos.z, t);
+                    float nx, nz, depth;
+                    overlap = CollisionLogic.TryCircleObbOverlap(
+                        ped.Pos.x, ped.Pos.z, 0.35f, swept,
+                        out nx, out nz, out depth);
+                }
+                if (!overlap) continue;
                 if (Mathf.Abs(SpeedMps) < 0.3f) continue; // 靜止時行人自行繞行近似
                 float hitSpeed = SpeedMps;
                 SpeedMps *= CollisionLogic.BusRetentionAfterPedHit(hitSpeed);

@@ -1,17 +1,17 @@
 {
-  "versionCode": 71,
-  "versionName": "8.0",
-  "apkUrl": "https://github.com/justinsung10192-cmyk/transport-similator/releases/download/v71/KaohsiungSim-universal-v71.apk",
-  "notes": "v71 車輛與行人碰撞：OBB 碰撞分級、NPC 被撞停等、行人倒地、公車靠右車道出生",
-  "publishedAt": "2026-12-15T09:28:29.449170+00:00",
-  "apkSha256": "af6b0c2002e380211dd78ffc72323a273da7ac4efe2529782f59c797148cfc5d",
-  "apkSizeBytes": 61418360,
+  "versionCode": 72,
+  "versionName": "8.1",
+  "apkUrl": "https://github.com/justinsung10192-cmyk/transport-similator/releases/download/v72/KaohsiungSim-universal-v72.apk",
+  "notes": "v72 NPC 行為複雜化：駕駛/行人性格、期望間距跟車、黃燈決策、綠燈起步波、機車鑽車、行人張望/避讓；機車車道偏移修正",
+  "publishedAt": "2026-12-15T10:25:09.972736+00:00",
+  "apkSha256": "be486b965ea7d2b553cc5152b4e9143973dea83e034bf8d4db6acdb5d8fa8a7d",
+  "apkSizeBytes": 61422456,
   "apkVariants": [
     {
       "id": "slim",
       "minClientVersionCode": 68,
-      "apkUrl": "https://github.com/justinsung10192-cmyk/transport-similator/releases/download/v71/KaohsiungSim-slim-v71.apk",
-      "apkSha256": "9c5b000e0dd64d529fee389ff54a8e5600e9411db760233d7cee42574ebb5c30",
+      "apkUrl": "https://github.com/justinsung10192-cmyk/transport-similator/releases/download/v72/KaohsiungSim-slim-v72.apk",
+      "apkSha256": "ed0336a13ef49a7945db2ef92ca70c6b43364c8d76f460358d2a483a7352f1b9",
       "apkSizeBytes": 32168348
     }
   ],

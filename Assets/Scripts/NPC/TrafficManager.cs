@@ -12,6 +12,7 @@ namespace KaohsiungSim.NPC
     /// 對向車在中心線另一側；車道偏移為固定近似值（path 無路寬資料，
     /// 窄路段可能貼近路緣，誠實標註）。車輛以物件池在玩家前後回收重生，
     /// 同車道跟車減速（前方 14m 內減速保持間距），v20 起依 v19 動態號誌停等（同軸向相位、停止線近似）並亮煞車燈；
+    /// v72 起駕駛性格/期望間距跟車/黃燈決策/綠燈起步波/機車紅燈鑽車。
     /// v71 起與玩家公車 OBB 碰撞（被撞減速/停等/橫移），玩家擋道時
     /// 同車道 NPC 減速停等；仍不轉入橫交道路，屬街景活性近似、非交通流模擬。
     /// 捷運模式不生成（地下/高架段無道路車流）。
@@ -32,6 +33,10 @@ namespace KaohsiungSim.NPC
             public bool Braking;
             public float Shove;      // v71 被撞橫向位移（m，衰減回車道）
             public float StunTimer;  // v71 被撞停等秒數
+            public int Profile;      // v72 駕駛性格（NpcBehaviorLogic）
+            public float Filter;     // v72 機車鑽車橫向偏移（平滑）
+            public float StartWait;  // v72 綠燈起步反應延遲剩餘
+            public bool WasHeld;     // v72 本相位曾因號誌停等
         }
 
         const int CarCount = 8;
@@ -46,6 +51,7 @@ namespace KaohsiungSim.NPC
         float playerS;
         float playerSTimer;
         bool logged;
+        int testIsolatedId = -1; // v72 撞擊自測隔離：只保留測試車，其餘車流停用
         // v20 號誌停等：附近號誌投影到 path 的停止線快取（2 秒刷新）
         struct StopLine { public float S; public int Phase; }
         readonly List<StopLine> stopLines = new List<StopLine>();
@@ -90,10 +96,12 @@ namespace KaohsiungSim.NPC
                     Scooter = false,
                     Sign = i % 2 == 0 ? 1 : -1,
                     Lane = 1.9f,
-                    Cruise = 8.5f + (float)rng.NextDouble() * 3.5f,
+                    Profile = RollProfile(),
+                    Cruise = (8.5f + (float)rng.NextDouble() * 3.5f),
                     S = playerS + carOffsets[i],
                     Go = BuildCar(i),
                 };
+                a.Cruise *= NpcBehaviorLogic.CruiseFactor(a.Profile);
                 a.Speed = a.Cruise;
                 a.TailMat = lastTailMat;
                 agents.Add(a);
@@ -105,11 +113,16 @@ namespace KaohsiungSim.NPC
                 {
                     Scooter = true,
                     Sign = i % 2 == 0 ? 1 : -1,
-                    Lane = 3.1f,
+                    // v72 機車慢車道偏移 3.85：舊 3.1 落在公車車體
+                    // 範圍內（右車道中心1.9+半寬1.27=邊緣3.17），
+                    // 並行時 OBB 推擠會把公車持續推離車道
+                    Lane = 3.85f,
+                    Profile = RollProfile(),
                     Cruise = 7f + (float)rng.NextDouble() * 3f,
                     S = playerS + scooterOffsets[i],
                     Go = BuildScooter(i),
                 };
+                a.Cruise *= NpcBehaviorLogic.CruiseFactor(a.Profile);
                 a.Speed = a.Cruise;
                 a.TailMat = lastTailMat;
                 agents.Add(a);
@@ -136,6 +149,8 @@ namespace KaohsiungSim.NPC
             if (stopLineTimer <= 0f) { stopLineTimer = 2f; RefreshStopLines(); }
             foreach (Agent a in agents)
             {
+                if (testIsolatedId >= 0 && agents.IndexOf(a) != testIsolatedId)
+                    continue;
                 // 同向同車道跟車：前方 14m 內有車則減速至對方速度
                 float target = a.Cruise;
                 // v20 依號誌停等：前方 28m 內同軸向相位非綠燈 → 減速停於停止線前
@@ -143,18 +158,40 @@ namespace KaohsiungSim.NPC
                 int axisPhase = Mathf.Abs(a.Forward.x) >= Mathf.Abs(a.Forward.z) ? 0 : 1;
                 int lamp = SignalCycle.StateAt(axisPhase, Time.time);
                 bool signalBrake = false;
+                float nearestLineGap = float.MaxValue;
                 if (lamp != 2)
                 {
                     foreach (StopLine line in stopLines)
                     {
                         if (line.Phase != axisPhase) continue;
                         float gap = (line.S - a.S) * a.Sign - 7f;
-                        if (gap < -1f || gap > 28f) continue;
-                        if (lamp == 1 && gap < 8f) continue;
+                        if (gap < -1f || gap > 34f) continue;
+                        // v72 黃燈依性格決策：能停就停、太近續行
+                        if (lamp == 1 && !NpcBehaviorLogic.ShouldStopOnYellow(
+                                a.Profile, gap, a.Speed)) continue;
+                        if (gap < nearestLineGap) nearestLineGap = gap;
                         float t = gap < 1.2f ? 0f
                             : a.Cruise * Mathf.Clamp01(gap / 18f);
                         if (t < target) { target = t; signalBrake = true; }
                     }
+                }
+                // v72 綠燈起步波：曾停等者依性格+排隊位置延遲起步
+                if (signalBrake && a.Speed < 0.6f)
+                {
+                    int queue = 0;
+                    foreach (Agent b in agents)
+                    {
+                        if (b == a || b.Sign != a.Sign) continue;
+                        float g = (b.S - a.S) * a.Sign;
+                        if (g > 0f && g < 40f && b.Speed < 0.6f) queue++;
+                    }
+                    a.StartWait = NpcBehaviorLogic.StartDelay(a.Profile, queue);
+                    a.WasHeld = true;
+                }
+                if (lamp == 2 && a.WasHeld)
+                {
+                    if (a.StartWait > 0f) { a.StartWait -= dt; target = 0f; }
+                    else a.WasHeld = false;
                 }
                 if (signalBrake && a.Speed < 0.6f && !signalStopLogged)
                 {
@@ -165,6 +202,7 @@ namespace KaohsiungSim.NPC
                 if (a.StunTimer > 0f) { a.StunTimer -= dt; target = 0f; }
                 // v71 玩家公車擋在前方同車道 → 減速停等，不穿車而過
                 // （以車頭方向投影近似；玩家橫停路中亦會讓同向車停等）
+                bool playerBlocking = false;
                 {
                     Vector3 toPlayer = player.position - a.Go.transform.position;
                     toPlayer.y = 0f;
@@ -172,17 +210,47 @@ namespace KaohsiungSim.NPC
                     float lateral = Mathf.Abs(toPlayer.x * a.Forward.z
                                               - toPlayer.z * a.Forward.x);
                     if (ahead > 4f && ahead < 16f && lateral < 1.7f)
+                    {
+                        playerBlocking = true;
                         target = Mathf.Min(target,
                             a.Cruise * Mathf.Clamp01((ahead - 7f) / 9f));
+                    }
                 }
+                // v72 期望間距跟車（性格/相對速度預判，見 NpcBehaviorLogic）
                 foreach (Agent b in agents)
                 {
                     if (b == a || b.Sign != a.Sign) continue;
                     if (Mathf.Abs(b.Lane - a.Lane) > 0.6f) continue;
-                    float gap = (b.S - a.S) * a.Sign;
-                    if (gap > 0f && gap < 14f)
-                        target = Mathf.Min(target, b.Speed * Mathf.Clamp01((gap - 5f) / 9f));
+                    float gap = (b.S - a.S) * a.Sign
+                                - (a.Scooter ? 0.85f : 2.23f)
+                                - (b.Scooter ? 0.85f : 2.23f);
+                    if (gap > -1f && gap < 34f)
+                        target = Mathf.Min(target,
+                            NpcBehaviorLogic.FollowTargetSpeed(
+                                a.Profile, a.Scooter, a.Cruise,
+                                Mathf.Max(0f, gap), b.Speed, a.Speed));
                 }
+                // v72 機車紅燈鑽車：沿車陣外側低速前進至停止線附近
+                bool filtering = false;
+                if (a.Scooter && lamp != 2 && signalBrake
+                    && a.StunTimer <= 0f && !playerBlocking
+                    && nearestLineGap < float.MaxValue)
+                {
+                    float trafficSpeed = float.MaxValue;
+                    foreach (Agent b in agents)
+                    {
+                        if (b == a || b.Sign != a.Sign || b.Scooter) continue;
+                        float g = (b.S - a.S) * a.Sign;
+                        if (g > -4f && g < 30f)
+                            trafficSpeed = Mathf.Min(trafficSpeed, b.Speed);
+                    }
+                    if (trafficSpeed == float.MaxValue) trafficSpeed = 0f;
+                    float fs = NpcBehaviorLogic.ScooterFilterSpeed(
+                        nearestLineGap, trafficSpeed, a.Speed);
+                    if (fs > target) { target = fs; filtering = true; }
+                }
+                a.Filter = Mathf.MoveTowards(a.Filter,
+                    NpcBehaviorLogic.ScooterFilterOffset(filtering), dt * 0.8f);
                 bool braking = target < a.Speed - 0.4f || (signalBrake && a.Speed < 0.6f);
                 if (braking != a.Braking && a.TailMat != null)
                 {
@@ -192,7 +260,10 @@ namespace KaohsiungSim.NPC
                     if (a.TailMat.HasProperty("_BaseColor")) a.TailMat.SetColor("_BaseColor", c);
                     if (a.TailMat.HasProperty("_Color")) a.TailMat.SetColor("_Color", c);
                 }
-                a.Speed = Mathf.MoveTowards(a.Speed, target, dt * 3.5f);
+                float rate = target > a.Speed
+                    ? NpcBehaviorLogic.AccelRate(a.Profile, a.Scooter)
+                    : NpcBehaviorLogic.BrakeRate(a.Profile, a.Scooter);
+                a.Speed = Mathf.MoveTowards(a.Speed, target, dt * rate);
                 a.S += a.Sign * a.Speed * dt;
 
                 // 超出玩家前後範圍或抵達路線端點 → 回收重生於另一端
@@ -250,6 +321,11 @@ namespace KaohsiungSim.NPC
                 a.Cruise = 0f; // 自測期間保持停等（模擬前方塞車）
                 a.Shove = 0f;
                 a.StunTimer = 0f;
+                // v72 自測隔離：其餘 NPC 車流停用隱藏，避免隨機
+                // 車流（鑽車/停等）干擾碰撞驗證的確定性
+                testIsolatedId = i;
+                for (int j = 0; j < agents.Count; j++)
+                    if (j != i) agents[j].Go.SetActive(false);
                 Place(a, true);
                 PublishCollision();
                 Debug.Log("[CrashTest] test vehicle id=" + i
@@ -264,6 +340,7 @@ namespace KaohsiungSim.NPC
             CollisionWorld.Vehicles.Clear();
             for (int i = 0; i < agents.Count; i++)
             {
+                if (testIsolatedId >= 0 && i != testIsolatedId) continue;
                 Agent a = agents[i];
                 Vector3 pos = a.Go.transform.position;
                 float heading = Mathf.Atan2(a.Forward.x, a.Forward.z)
@@ -303,6 +380,14 @@ namespace KaohsiungSim.NPC
             }
         }
 
+        int RollProfile()
+        {
+            double r = rng.NextDouble();
+            return r < 0.3 ? NpcBehaviorLogic.Cautious
+                 : r < 0.8 ? NpcBehaviorLogic.Normal
+                 : NpcBehaviorLogic.Assertive;
+        }
+
         void Respawn(Agent a)
         {
             // 同向車多在前方重生（玩家追上/被超車感）、對向車在前方迎面而來；
@@ -318,10 +403,13 @@ namespace KaohsiungSim.NPC
                     ? 140f + (float)rng.NextDouble() * 130f
                     : -(70f + (float)rng.NextDouble() * 60f);
             a.S = Mathf.Clamp(playerS + offset, 8f, direction.PathLength - 8f);
-            a.Cruise = a.Scooter
+            a.Profile = RollProfile();
+            a.Cruise = (a.Scooter
                 ? 7f + (float)rng.NextDouble() * 3f
-                : 8.5f + (float)rng.NextDouble() * 3.5f;
+                : 8.5f + (float)rng.NextDouble() * 3.5f)
+                * NpcBehaviorLogic.CruiseFactor(a.Profile);
             a.Speed = a.Cruise;
+            a.Filter = 0f; a.WasHeld = false; a.StartWait = 0f;
         }
 
         void Place(Agent a, bool snap)
@@ -330,7 +418,7 @@ namespace KaohsiungSim.NPC
             direction.PointAtDistance(a.S, out pos, out forward);
             Vector3 right = new Vector3(forward.z, 0f, -forward.x);
             // 靠右行駛：同向偏右 +Lane、對向偏左 -Lane（即對向車的右側）
-            pos += right * (a.Sign * a.Lane + a.Shove);
+            pos += right * (a.Sign * (a.Lane + a.Filter) + a.Shove);
             pos.y = 0.14f; // 主要道路路面高（v16 分層）
             Vector3 travel = forward * a.Sign;
             a.Forward = travel;
