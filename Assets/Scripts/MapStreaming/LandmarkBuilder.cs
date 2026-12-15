@@ -175,7 +175,20 @@ namespace KaohsiungSim.MapStreaming
                 && Near(c, 42f, -57f, 220f))
             { BuildKaohsiungStation(ring, c, getBucket, built); return true; }
             if (name.Contains("舊高雄車站") && Near(c, 40f, -178f, 80f))
-            { /* v39 改 Meshy GLB（App.MeshyOldStation），程序版停用 */ return true; }
+            {
+                // v39 Meshy GLB 優先（已下載 models 包 > 內建，見
+                // ModelPackLogic）；兩者皆無（瘦身階段 4 未下載模型包）
+                // 建程序版帝冠舊站，舊站永不消失。
+                bool hasDownloaded =
+                    DataPackPaths.ResolveDownloadedOldStationModel() != null;
+                if (ModelPackSession.ShouldBuildProcedural(hasDownloaded,
+                        DataPackPaths.BuiltInOldStationModelIncluded))
+                {
+                    BuildOldStation(ring, c, getBucket, built);
+                    ModelPackSession.MarkProceduralBuilt();
+                }
+                return true;
+            }
             if ((name == "第一棟" || name == "第二棟" || name == "第三棟")
                 && c.x > -510f && c.x < -350f && c.y > -200f && c.y < -60f)
             { BuildHongLou(name, ring, c, getBucket, built); return true; }

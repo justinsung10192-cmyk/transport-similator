@@ -1,0 +1,59 @@
+#!/usr/bin/env python3
+"""verify_apk_package 合成測試。"""
+import hashlib
+import os
+import sys
+import tempfile
+import zipfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from verify_apk_package import audit, REQUIRED  # noqa: E402
+
+
+def make_apk(path, entries):
+    with zipfile.ZipFile(path, "w") as z:
+        for name in entries:
+            z.writestr(name, b"x" * 16)
+
+
+def main():
+    cases = []
+    with tempfile.TemporaryDirectory() as d:
+        good = os.path.join(d, "good.apk")
+        make_apk(good, list(REQUIRED) + ["assets/bin/Data/data.unity3d"])
+        sha = hashlib.sha256(open(good, "rb").read()).hexdigest()
+        cases.append(("good passes", audit(good) == []))
+        cases.append(("good sha/size pass",
+                      audit(good, os.path.getsize(good), sha) == []))
+        cases.append(("wrong sha fails", audit(good, None, "0" * 64) != []))
+        cases.append(("wrong size fails", audit(good, 123) != []))
+
+        missing = os.path.join(d, "missing.apk")
+        make_apk(missing, [n for n in REQUIRED if "libil2cpp" not in n])
+        cases.append(("missing libil2cpp fails", audit(missing) != []))
+
+        for label, extra in [
+            ("x86_64 fails", "lib/x86_64/libil2cpp.so"),
+            ("MapTiles fails", "assets/Data/MapTiles/tile.json"),
+            ("Models fails", "assets/Models/old_station_meshy.glb"),
+            ("audio fails", "assets/Audio/r04_next.mp3"),
+        ]:
+            p = os.path.join(d, label.split()[0] + ".apk")
+            make_apk(p, list(REQUIRED) + [extra])
+            cases.append((label, audit(p) != []))
+
+        bad = os.path.join(d, "bad.apk")
+        open(bad, "wb").write(b"not a zip")
+        cases.append(("bad zip fails", audit(bad) != []))
+        cases.append(("nonexistent fails",
+                      audit(os.path.join(d, "nope.apk")) != []))
+
+    failed = [name for name, ok in cases if not ok]
+    for name, ok in cases:
+        print(f"{'PASS' if ok else 'FAIL'}: {name}")
+    print("ALL PASS" if not failed else f"FAILED: {failed}")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

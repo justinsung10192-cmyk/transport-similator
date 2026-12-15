@@ -1,6 +1,11 @@
-# v66 APK 瘦身階段1+2: arm64 單架構 + 移除內建 MapTiles（改 map 資料包，RequiredPackGate 閘門）
-# 前置: UpdateChecker.CurrentVersionCode=66/7.5、Android 匯出完成、map 包已上 Cloudflare
+# v66 APK 瘦身全階段: arm64 單架構 + 移除內建 MapTiles/廣播/舊站 GLB（改資料包）
+# 前置: UpdateChecker.CurrentVersionCode=66/7.5、KSIM_ANDROID_ARM64_ONLY=1 Android 匯出完成、
+#       建置副本已移除 Resources/Audio 與 StreamingAssets/Data/MapTiles、StreamingAssets/Models、
+#       map/audio/models 包已上 Cloudflare
 set -e
+# 打包前置閘門：版本常數/資產常數/閘門一致性（fail-closed，見 tools/pack_preflight.py）
+python3 ~/workspace/unity-kaohsiung-sim/tools/pack_preflight.py \
+  --version-code 66 --version-name 7.5 --exclude-maptiles --exclude-models --audio-removed
 SDK=~/Unity/Hub/Editor/6000.3.30f1/Editor/Data/PlaybackEngines/AndroidPlayer/SDK
 BT=$SDK/build-tools/36.0.0
 JDK=~/Unity/Hub/Editor/6000.3.30f1/Editor/Data/PlaybackEngines/AndroidPlayer/OpenJDK
@@ -31,8 +36,13 @@ PY
 $BT/aapt2 compile --dir $G/unityLibrary/src/main/res -o $W/res-compiled/res.zip
 $BT/aapt2 compile --dir $G/launcher/src/main/res -o $W/res-compiled/res2.zip
 mkdir -p $W/assets-staged
-rsync -a --exclude 'Data/MapTiles/' $G/unityLibrary/src/main/assets/ $W/assets-staged/
+rsync -a --exclude 'Data/MapTiles/' --exclude 'Models/' $G/unityLibrary/src/main/assets/ $W/assets-staged/
 test ! -d $W/assets-staged/Data/MapTiles
+test ! -d $W/assets-staged/Models
+# Resources 廣播編入 Unity data，無法以路徑排除；匯出前必須已移除，
+# 以代表性片段名稱字串檢查 data 檔，殘留即 fail-closed。
+if grep -R -a -q 'r04_next' $W/assets-staged/bin/Data; then
+  echo 'FAIL: Unity data 仍含 Resources/Audio 廣播片段' >&2; exit 1; fi
 $BT/aapt2 link -o $W/base.apk -I $SDK/platforms/android-34/android.jar \
   --manifest $W/AndroidManifest.xml -A $W/assets-staged \
   $W/res-compiled/res.zip $W/res-compiled/res2.zip \
@@ -59,4 +69,8 @@ $BT/apksigner sign --ks $KS --ks-pass pass:android --key-pass pass:android --out
 $BT/apksigner verify --verbose $OUT
 $BT/aapt2 dump badging $OUT | head -8
 unzip -l $OUT | grep -E 'classes.*dex|lib/.*\.so'
+# 瘦身斷言：不得含 x86_64 lib、內建 MapTiles 或舊站 GLB
+if unzip -l $OUT | grep -qE 'lib/x86_64/|assets/Data/MapTiles/|assets/Models/|old_station_meshy\.glb'; then
+  echo 'FAIL: APK 仍含 x86_64、內建 MapTiles 或舊站 GLB' >&2; exit 1; fi
+echo 'slim assert ok: arm64 only, no built-in MapTiles/Models/audio'
 ls -lh $OUT; sha256sum $OUT

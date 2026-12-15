@@ -40,8 +40,18 @@ namespace KaohsiungSim.Core
 
         public static void MarkReady()
         {
+            if (ready) return;
             ready = true;
             Step("ready: main menu");
+        }
+
+        /// <summary>主選單已可見（含瘦身版等待地圖包、離線／失敗重試狀態）：
+        /// 診斷遮罩退場，讓閘門訊息與重試鈕完整可見；真錯誤仍保留顯示。</summary>
+        public static void MarkMenuVisible()
+        {
+            if (ready) return;
+            ready = true;
+            Step("ready: main menu visible");
         }
 
         static void OnLog(string condition, string stackTrace, LogType type)

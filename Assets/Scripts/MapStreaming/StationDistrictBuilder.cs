@@ -808,6 +808,14 @@ namespace KaohsiungSim.MapStreaming
                         && p.x > -75f && p.x < 160f) continue; // 南大廳
                     if (Mathf.Abs(p.y - 48f) < 21f
                         && p.x > -65f && p.x < 150f) continue; // 北大廳
+                    // 鐵道二街（南 z~-74/北 z~3）/大連街/鐵道三街：
+                    // 花柱不得落在車道（audit_station_front_clearance）
+                    if (Mathf.Abs(p.y + 74f) < 9f && p.x > 140f) continue;
+                    if (Mathf.Abs(p.x - 276f) < 8f && p.y > -80f) continue;
+                    if (Mathf.Abs(p.y - 3f) < 10f && p.x > 145f) continue;
+                    if (p.x < -35f && Mathf.Abs(p.y - 29f) < 9f) continue;
+                    if (p.x < -35f && Mathf.Abs(p.y
+                        - (-43f - 0.147f * (p.x + 112f))) < 9f) continue;
                     float top = Mathf.Min(15f, CanopyHeight(p.x, p.y) - 1.6f);
                     if (top < 7f) continue;
                     White.AddLathe(new Vector3(p.x, 0f, p.y),
@@ -1084,22 +1092,22 @@ namespace KaohsiungSim.MapStreaming
 
         static void BuildHallsAndSunkenPlaza()
         {
-            GlassHall(new Vector2(42f, -138f), 210f, 30f, 11.5f,
+            GlassHall(new Vector2(42f, -138f), 160f, 30f, 11.5f,
                 new Vector2(0f, -1f), "高雄車站  臺鐵 TRA", BlueColor);
-            GlassHall(new Vector2(42f, 48f), 185f, 32f, 11.5f,
+            GlassHall(new Vector2(42f, 48f), 132f, 32f, 11.5f,
                 new Vector2(0f, 1f), "高雄車站  捷運 R11", RedColor);
             // 東西翼低裙樓（天棚翼下）
-            GlassHall(new Vector2(-198f, -42f), 120f, 46f, 8.5f,
+            GlassHall(new Vector2(-190f, 2f), 80f, 32f, 8.5f,
                 new Vector2(0f, -1f), "站西商業空間",
                 new Color(0.28f, 0.35f, 0.42f));
-            GlassHall(new Vector2(282f, -42f), 120f, 46f, 8.5f,
+            GlassHall(new Vector2(200f, -42f), 80f, 46f, 8.5f,
                 new Vector2(0f, -1f), "站東商業空間",
                 new Color(0.28f, 0.35f, 0.42f));
             // 兩棟 57.7m 大樓（西南商業灰白圓弧/東南旅館深灰）
-            Tower57(new Vector2(-105f, -222f), 62f, 36f, 5,
+            Tower57(new Vector2(-105f, -193f), 62f, 36f, 5,
                 new Color(0.62f, 0.62f, 0.60f), "商業大樓",
                 new Color(0.24f, 0.32f, 0.42f));
-            Tower57(new Vector2(190f, -222f), 62f, 36f, 3,
+            Tower57(new Vector2(190f, -208f), 62f, 36f, 3,
                 new Color(0.30f, 0.32f, 0.36f), "旅館大樓",
                 new Color(0.16f, 0.18f, 0.22f));
             // 站名 fascia 實體牌（南/北大廳屋簷，兩行、寬度約束）
@@ -1232,19 +1240,32 @@ namespace KaohsiungSim.MapStreaming
 
         static void BuildSouthPlaza()
         {
-            // 站前廣場鋪面：舊站前至建國路（x -25..110, z -240..-192）
-            Paving.AddBox(new Vector3(42f, 0.10f, -216f),
-                new Vector3(140f, 0.2f, 50f), 0f);
-            // 鋪面格紋（深色伸縮縫帶）
+            // 站前廣場鋪面：多邊形南緣沿站西路斜切/建國路/站東路
+            // 北側退讓（舊矩形壓入三條車道，見淨空稽核工具）
+            Paving.AddExtrudedPolygon(new List<Vector2> {
+                new Vector2(-28f, -202f), new Vector2(-20f, -210f),
+                new Vector2(-4f, -220f), new Vector2(20f, -227f),
+                new Vector2(52f, -228f), new Vector2(76f, -224f),
+                new Vector2(92f, -217f), new Vector2(104f, -207f),
+                new Vector2(112f, -196f), new Vector2(112f, -191f),
+                new Vector2(-28f, -191f) }, 0.2f, Paving, 0f);
+            // 鋪面格紋（深色伸縮縫帶，長度隨南緣退讓截短）
             for (float x = -22f; x <= 106f; x += 16f)
-                PavingDark.AddBox(new Vector3(x, 0.215f, -216f),
-                    new Vector3(0.35f, 0.03f, 50f), 0f);
-            for (float z = -238f; z <= -194f; z += 11f)
-                PavingDark.AddBox(new Vector3(42f, 0.215f, z),
-                    new Vector3(140f, 0.03f, 0.35f), 0f);
+            {
+                float zSouth = x < 0f ? -206f : x < 60f ? -226f
+                    : x < 90f ? -220f : -205f;
+                PavingDark.AddBox(new Vector3(x, 0.215f,
+                    (zSouth - 194f) * 0.5f),
+                    new Vector3(0.35f, 0.03f, -194f - zSouth), 0f);
+            }
+            foreach (float[] row in new[] {
+                new[] { -227f, 21f, 98f }, new[] { -216f, 42f, 140f },
+                new[] { -205f, 42f, 140f }, new[] { -194f, 42f, 140f } })
+                PavingDark.AddBox(new Vector3(row[1], 0.215f, row[0]),
+                    new Vector3(row[2], 0.03f, 0.35f), 0f);
             // 中軸步道（中山路軸線意象，暖色帶通往舊站）
-            PavingWarm.AddBox(new Vector3(42f, 0.23f, -216f),
-                new Vector3(13f, 0.05f, 50f), 0f);
+            PavingWarm.AddBox(new Vector3(42f, 0.23f, -211f),
+                new Vector3(13f, 0.05f, 34f), 0f);
             PavingDark.AddRing(new Vector3(42f, 0f, -216f), 12.5f, 13.4f, 0.27f, 36);
 
             // 紅鯉魚噴泉（查證：將於站前廣場重現；造型近似）
@@ -1281,19 +1302,20 @@ namespace KaohsiungSim.MapStreaming
 
             // 廣場樹陣/燈/椅/人/自行車
             int idx = 0;
-            foreach (float x in new[] { -16f, 2f, 82f, 100f })
-                foreach (float z in new[] { -232f, -216f, -200f })
+            foreach (float x in new[] { 6f, 26f, 82f, 90f })
+                foreach (float z in new[] { -223f, -216f, -200f })
                 {
                     // 樹穴花台
                     PavingDark.AddBox(new Vector3(x, 0.42f, z),
                         new Vector3(3.4f, 0.65f, 3.4f), 0f);
                     Tree(new Vector2(x, z), 0.7f, 1.25f, idx++);
                 }
-            foreach (float x in new[] { -8f, 20f, 64f, 92f })
-            {
-                Lamp(new Vector2(x, -236f), 0.2f, 5.2f);
-                Lamp(new Vector2(x, -196f), 0.2f, 5.2f);
-            }
+            foreach (Vector2 lp in new[] { new Vector2(12f, -227f),
+                new Vector2(36f, -227f), new Vector2(64f, -227f),
+                new Vector2(88f, -222f), new Vector2(-8f, -196f),
+                new Vector2(20f, -196f), new Vector2(64f, -196f),
+                new Vector2(92f, -196f) })
+                Lamp(lp, 0.2f, 5.2f);
             Bench(new Vector2(18f, -210f), 0.2f, 90f);
             Bench(new Vector2(66f, -210f), 0.2f, -90f);
             Bench(new Vector2(18f, -224f), 0.2f, 90f);
@@ -1306,7 +1328,7 @@ namespace KaohsiungSim.MapStreaming
             for (int i = 0; i < 16; i++)
             {
                 float px = -14f + (i * 37 % 112);
-                float pz = -234f + (i * 29 % 38);
+                float pz = -226f + (i * 29 % 32);
                 if (Mathf.Abs(px - 42f) < 11f && Mathf.Abs(pz + 216f) < 11f) continue;
                 Person(new Vector2(px, pz), 0.2f, i, i % 5 == 0);
                 if (i % 3 == 0)
@@ -1322,45 +1344,47 @@ namespace KaohsiungSim.MapStreaming
             }
 
             // 細節密度：車阻/植栽槽/導盲磚帶/人孔蓋/資訊牌（合併桶）
+            foreach (Vector2 bp in new[] { new Vector2(16f, -227.5f),
+                new Vector2(28.4f, -227.5f), new Vector2(40.8f, -227.5f),
+                new Vector2(53.2f, -227.5f), new Vector2(66f, -225f),
+                new Vector2(78f, -222f), new Vector2(90f, -218f) })
+                Bollard(bp, 0.2f);
             for (float x = -20f; x <= 104f; x += 12.4f)
-            {
-                Bollard(new Vector2(x, -240.5f), 0.2f);
                 if (((int)x & 1) == 0)
                     Planter(new Vector2(x + 6f, -196.5f), 0.2f, 0f, (int)x);
-            }
             Colored("st_tactile", new Color(0.78f, 0.58f, 0.14f)).AddBox(
                 new Vector3(42f, 0.27f, -216f),
-                new Vector3(0.55f, 0.04f, 48f), 0f);
+                new Vector3(0.55f, 0.04f, 34f), 0f);
             for (int i = 0; i < 8; i++)
                 DarkSteel.AddDisc(new Vector3(-14f + i * 16f, 0f,
                     -206f - (i % 3) * 9f), 0.55f, 0.26f, 12);
             SignBoard("站前廣場  臺鐵・捷運・公車",
-                new Vector3(-18f, 2.7f, -238f), new Vector2(0f, -1f),
+                new Vector3(-14f, 2.7f, -204f), new Vector2(0f, -1f),
                 8.5f, 1.25f, new Color(0.12f, 0.28f, 0.40f),
                 Color.white, 0.9f);
-            DarkSteel.AddCylinder(new Vector3(-21.5f, 0f, -238f),
+            DarkSteel.AddCylinder(new Vector3(-17.5f, 0f, -204f),
                 0.08f, 3.3f, 6);
-            DarkSteel.AddCylinder(new Vector3(-14.5f, 0f, -238f),
+            DarkSteel.AddCylinder(new Vector3(-10.5f, 0f, -204f),
                 0.08f, 3.3f, 6);
             MrtEntrance(new Vector2(-6f, -204f), new Vector2(0f, -1f));
             MrtEntrance(new Vector2(90f, -204f), new Vector2(0f, -1f));
 
             // YouBike 站（橘色車架近似）+計程車招呼站牌
             MeshBuilder youbike = Colored("st_youbike", new Color(0.95f, 0.55f, 0.10f));
-            SignBoard("YouBike 高雄車站", new Vector3(-20f, 2.6f, -228f),
+            SignBoard("YouBike 高雄車站", new Vector3(24f, 2.6f, -226.5f),
                 new Vector2(0f, -1f), 6.5f, 1.1f,
                 new Color(0.95f, 0.55f, 0.10f), Color.white, 0.8f);
             for (int i = 0; i < 8; i++)
             {
-                float x = -27f + i * 2.0f;
-                DarkSteel.AddBox(new Vector3(x, 0.55f, -231f),
+                float x = 17f + i * 2.0f;
+                DarkSteel.AddBox(new Vector3(x, 0.55f, -229.5f),
                     new Vector3(0.35f, 1.1f, 1.6f), 0f);
-                youbike.AddBox(new Vector3(x, 0.78f, -231f),
+                youbike.AddBox(new Vector3(x, 0.78f, -229.5f),
                     new Vector3(0.16f, 0.5f, 1.5f), 0f);
-                DarkSteel.AddCylinder(new Vector3(x, 0.05f, -231.65f), 0.34f, 0.08f, 10);
-                DarkSteel.AddCylinder(new Vector3(x, 0.05f, -230.35f), 0.34f, 0.08f, 10);
+                DarkSteel.AddCylinder(new Vector3(x, 0.05f, -230.15f), 0.34f, 0.08f, 10);
+                DarkSteel.AddCylinder(new Vector3(x, 0.05f, -228.85f), 0.34f, 0.08f, 10);
             }
-            VerticalSign("計程車招呼站", new Vector2(104f, -232f),
+            VerticalSign("計程車招呼站", new Vector2(104f, -214f),
                 new Vector2(0f, -1f), new Color(0.95f, 0.75f, 0.15f));
         }
 
@@ -1537,7 +1561,7 @@ namespace KaohsiungSim.MapStreaming
                 "建國林森路口", "60 88 301", 7);
 
             // 停靠車輛：建國路 83 路公車（西行靠站）、國光客運站內客運
-            ParkedBus(new Vector2(-96f, -224.5f), -90f,
+            ParkedBus(new Vector2(-96f, -223.2f), -90f,
                 new Color(0.15f, 0.55f, 0.45f), "83 高雄車站",
                 new Vector2(-1f, 0f));
             ParkedBus(new Vector2(71f, -318f), 0f,
@@ -1676,7 +1700,7 @@ namespace KaohsiungSim.MapStreaming
             }
 
             // 高雄站前保安宮（OSM -63,-282）：紅柱+燕尾脊屋頂近似
-            Vector2 temple = new Vector2(-63f, -280f);
+            Vector2 temple = new Vector2(-63f, -277f);
             TileMeshBuilder.Bucket templeWall = B("facade4_" +
                 ColorUtility.ToHtmlStringRGB(new Color(0.80f, 0.72f, 0.60f)),
                 new Color(0.80f, 0.72f, 0.60f), true, 0.15f);
@@ -1723,13 +1747,13 @@ namespace KaohsiungSim.MapStreaming
             float yaw = YawOf(faceDir);
             Vector2 d = faceDir.normalized;
             Vector2 side = new Vector2(d.y, -d.x);
-            foreach (float s in new[] { -13f, 13f })
+            foreach (float s in new[] { -21.5f, 21.5f })
             {
                 Vector2 p = at + side * s;
                 DarkSteel.AddCylinder(new Vector3(p.x, 0f, p.y), 0.16f, 6.4f, 8);
             }
             DarkSteel.AddBox(new Vector3(at.x, 6.3f, at.y),
-                new Vector3(27f, 0.35f, 0.35f), yaw);
+                new Vector3(44f, 0.35f, 0.35f), yaw);
             SignBoard(roadSign, new Vector3(at.x, 5.35f, at.y), faceDir,
                 11f, 1.5f, new Color(0.10f, 0.42f, 0.30f), Color.white, 1.1f);
             // 號誌燈箱（紅黃綠）
@@ -1751,9 +1775,9 @@ namespace KaohsiungSim.MapStreaming
         static void BuildStreetFurniture()
         {
             // 中山/建國路口號誌門架+路名牌
-            TrafficGantry(new Vector2(25f, -242f), new Vector2(0f, -1f),
+            TrafficGantry(new Vector2(31.5f, -252f), new Vector2(0f, -1f),
                 "中山一路  建國路");
-            TrafficGantry(new Vector2(25f, -262f), new Vector2(0f, 1f),
+            TrafficGantry(new Vector2(31.5f, -262f), new Vector2(0f, 1f),
                 "中山一路  建國路");
             // 中山一路中央分隔島椰子樹（南段）
             for (float z = -300f; z >= -470f; z -= 34f)
@@ -1780,10 +1804,10 @@ namespace KaohsiungSim.MapStreaming
             for (float x = 120f; x <= 420f; x += 50f)
                 Lamp(new Vector2(x, -266f), 0f, 7f);
             // 導引牌（轉乘資訊）
-            SignBoard("臺鐵  捷運R11  公車轉乘", new Vector3(8f, 3.6f, -238f),
+            SignBoard("臺鐵  捷運R11  公車轉乘", new Vector3(16f, 3.6f, -226f),
                 new Vector2(0f, -1f), 12f, 1.7f,
                 new Color(0.12f, 0.30f, 0.42f), Color.white, 1.2f);
-            SignBoard("國道客運  建國路電腦街", new Vector3(120f, 3.6f, -240f),
+            SignBoard("國道客運  建國路電腦街", new Vector3(116f, 3.6f, -233f),
                 new Vector2(0f, -1f), 12f, 1.7f,
                 new Color(0.12f, 0.30f, 0.42f), Color.white, 1.2f);
             // 站東路北上單行 / 站西路南下單行方向箭頭（查證單行方向；

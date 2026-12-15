@@ -16,7 +16,7 @@
       "sizeBytes": 15167674,
       "sha256": "00ef32ba3ddc56cbdf805d7bff1916fcc2f9cee91c35b656a0e9ad19f6559dca",
       "fileCount": 44,
-      "url": ""
+      "url": "https://kaohsiung-sim-update.justinsung1019-2.workers.dev/packs/audio-v1.zip"
     },
     {
       "id": "models",
@@ -25,7 +25,7 @@
       "sizeBytes": 3676385,
       "sha256": "077d8ccc38516a7399801b2d4fd2b66c04b9b6d36e5614164594c9dd60001ffc",
       "fileCount": 1,
-      "url": ""
+      "url": "https://kaohsiung-sim-update.justinsung1019-2.workers.dev/packs/models-v1.zip"
     }
   ]
 }

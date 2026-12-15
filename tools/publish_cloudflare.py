@@ -24,11 +24,16 @@ KV_TITLE = "kaohsiung-sim-update"
 WORKER = "kaohsiung-sim-update"
 CHUNK = 60_000
 
+# 上傳順序即發布交易順序（2026-12-15 11:03 輪修正）：資料包先、
+# catalog 次之、version.json 最後。manifest 先上線而包未傳完時，
+# 客戶端會拿到指向不存在包的 manifest 導致下載失敗。
 FILES = {
-    "update/version.json": ROOT / "update/version.json",
-    "update/catalog.json": ROOT / "update/catalog.json",
     "packs/map-v2.zip": ROOT / "ContentPacks/map-v2.zip",
+    "packs/map-v3.zip": ROOT / "ContentPacks/map-v3.zip",
     "packs/audio-v1.zip": ROOT / "ContentPacks/audio-v1.zip",
+    "packs/models-v1.zip": ROOT / "ContentPacks/models-v1.zip",
+    "update/catalog.json": ROOT / "update/catalog.json",
+    "update/version.json": ROOT / "update/version.json",
 }
 CONTENT_TYPES = {".json": "application/json", ".zip": "application/zip"}
 
@@ -139,6 +144,21 @@ def main():
     except BlockingIOError:
         raise SystemExit("another publish_cloudflare run holds the lock; "
                          "not redeploying the Worker over it")
+    if "--worker-only" not in sys.argv:
+        # 發布前本地一致性閘門（fail-closed，2026-12-15 11:03 輪）：
+        # manifest/catalog/片段與本機包 sha/大小、apkUrl 版號一致
+        # 才准上傳。不做線上防降級：同版換資料包（如 v65 換 map-v3）
+        # 是合法發布，線上比對由 verify_publish_manifest.py --live
+        # 在發布後讀回驗證。
+        import verify_publish_manifest
+        errors, warnings = verify_publish_manifest.verify(ROOT)
+        for w in warnings:
+            print("preflight WARN:", w)
+        if errors:
+            for e in errors:
+                print("preflight FAIL:", e)
+            raise SystemExit("publish preflight failed; nothing uploaded")
+        print("publish preflight PASS")
     kv_id = ensure_kv()
     if "--worker-only" in sys.argv:
         deploy_worker(kv_id); return

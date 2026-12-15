@@ -108,7 +108,10 @@ def main():
         if b.get("clear_skip"):
             stats["clear_skip"] += 1; continue
         for ring0 in rings(b):
-            ring = [[p[0] + b.get("clear_dx", 0), p[1] + b.get("clear_dz", 0)]
+            sc = b.get("clear_scale", 1)
+            cc = centroid(ring0)
+            ring = [[cc[0] + (p[0]-cc[0])*sc + b.get("clear_dx", 0),
+                     cc[1] + (p[1]-cc[1])*sc + b.get("clear_dz", 0)]
                     for p in ring0]
             c = centroid(ring)
             cand = set()

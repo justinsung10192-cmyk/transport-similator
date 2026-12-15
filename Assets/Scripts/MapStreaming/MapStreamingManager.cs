@@ -64,7 +64,8 @@ namespace KaohsiungSim.MapStreaming
             string json = null;
             yield return StreamingData.LoadText("Data/MapTiles/manifest.json",
                 text => json = text,
-                err => Debug.LogError("[Map] manifest 載入失敗: " + err));
+                err => Debug.Log("[Map] manifest 尚未就緒（等待地圖資料包）: " + err),
+                false);
             if (json == null)
             {
                 manifestLoading = false;

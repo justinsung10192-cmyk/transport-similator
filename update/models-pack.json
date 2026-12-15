@@ -1,0 +1,13 @@
+{
+  "dataPacks": [
+    {
+      "id": "models",
+      "version": 1,
+      "file": "models-v1.zip",
+      "sizeBytes": 3676385,
+      "sha256": "077d8ccc38516a7399801b2d4fd2b66c04b9b6d36e5614164594c9dd60001ffc",
+      "fileCount": 1,
+      "url": ""
+    }
+  ]
+}

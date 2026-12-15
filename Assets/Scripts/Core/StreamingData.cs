@@ -26,8 +26,11 @@ namespace KaohsiungSim.Core
             return full;
         }
 
-        /// <summary>協程：成功呼叫 onOk(text)，失敗呼叫 onError(message)。</summary>
-        public static IEnumerator LoadText(string relativePath, Action<string> onOk, Action<string> onError)
+        /// <summary>協程：成功呼叫 onOk(text)，失敗呼叫 onError(message)。
+        /// logError=false 供瘦身版首開預期缺檔（地圖 manifest 待資料包下載）
+        /// 使用，避免 BootDiagnostics 把可恢復狀態誤判為啟動錯誤全屏遮罩。</summary>
+        public static IEnumerator LoadText(string relativePath, Action<string> onOk,
+            Action<string> onError, bool logError = true)
         {
             using (UnityWebRequest req = UnityWebRequest.Get(UrlFor(relativePath)))
             {
@@ -39,7 +42,8 @@ namespace KaohsiungSim.Core
                 else
                 {
                     string msg = relativePath + ": " + req.error;
-                    Debug.LogError("[StreamingData] " + msg);
+                    if (logError) Debug.LogError("[StreamingData] " + msg);
+                    else Debug.Log("[StreamingData] 預期缺檔，等待資料包: " + msg);
                     if (onError != null) onError(msg);
                 }
             }

@@ -779,11 +779,13 @@ namespace KaohsiungSim.MapStreaming
             System.Func<string, Color, bool, float, Bucket> getBucket, BuiltTile built,
             TileBudget budget)
         {
-            // v65 淨空預計算：侵入過深略過（地標專屬建模亦受此限，
-            // 防地標量體壓路面；地標命中建築多為大佔地，稽核已量測）
-            if (f.ClearSkip) { built.SkippedBuildings++; return; }
-            // v35 地標專屬建模覆寫（名稱+座標匹配），命中略過一般擠出
+            // v35 地標專屬建模覆寫（名稱+座標匹配），命中略過一般擠出。
+            // 必須在淨空略過之前：地標量體由專屬建模控制不壓路面，
+            // 若先看 ClearSkip，高雄車站大佔地會被誤刪、整個特區消失
+            // （v65 使用者實測車站空一大塊根因）。
             if (LandmarkBuilder.TryBuildBuilding(f, getBucket, built)) return;
+            // v65 淨空預計算：侵入過深的一般建築略過
+            if (f.ClearSkip) { built.SkippedBuildings++; return; }
             List<List<Vector2>> preRings = f.PolygonRings();
             float preArea = preRings.Count > 0
                 ? Mathf.Abs(MeshBuilder.SignedArea(
@@ -809,6 +811,13 @@ namespace KaohsiungSim.MapStreaming
             {
                 List<Vector2> clean = MeshBuilder.CleanPolygon(rings[r]);
                 if (clean.Count < 3) continue;
+                // 大型佔地縮回路緣內（保留建築，不移除）
+                if (f.ClearScale > 0f && f.ClearScale < 1f)
+                {
+                    Vector2 cc = MeshBuilder.Centroid(clean);
+                    for (int i = 0; i < clean.Count; i++)
+                        clean[i] = cc + (clean[i] - cc) * f.ClearScale;
+                }
                 // v65 套用全域預計算位移，再逐邊檢查同分塊道路防呆
                 if (f.ClearDx != 0f || f.ClearDz != 0f)
                 {

@@ -1,14 +1,19 @@
 #!/usr/bin/env python3
 """增量更新資料包打包（Docs/INCREMENTAL_UPDATE_DESIGN.md）。
 
-產出 ContentPacks/map-v<N>.zip、audio-v<N>.zip：
+產出 ContentPacks/map-v<N>.zip、audio-v<N>.zip、models-v<N>.zip：
 - map 包：Assets/StreamingAssets/Data/** -> zip 內 Data/**（不含 .meta）
 - audio 包：Assets/Resources/Audio/*.mp3 -> zip 內 Audio/*.mp3
+- models 包：Assets/StreamingAssets/Models/*.glb -> zip 內 Models/*.glb
+  （瘦身階段 4；MeshyOldStation 以 ResolveDownloaded 讀 Models/ 前綴）
 每包含 manifest.json（id/version/檔案清單含每檔 sha256 與大小）。
 zip 為 deterministic（排序、固定時間戳），同內容同 sha256。
 同時寫 update/data-packs.json（version.json 的 dataPacks 片段，url 待託管填入）。
 
-用法：python3 tools/build_data_packs.py [mapVersion] [audioVersion]（預設 1 1）
+用法：python3 tools/build_data_packs.py [mapVersion] [audioVersion] [modelsVersion]
+      python3 tools/build_data_packs.py --models-only [modelsVersion]
+      （--models-only 只產 models 包與 update/models-pack.json 片段，
+        不重建 map/audio，避免地圖資料作業中途被打包）
 注意：audio 包含真人廣播錄音，不得上公開 GitHub（見 AnnouncementPlayer 註解）。
 """
 import hashlib
@@ -57,9 +62,27 @@ def build_pack(pack_id: str, version: int, files: list[tuple[str, pathlib.Path]]
     return result
 
 
+def models_files() -> list[tuple[str, pathlib.Path]]:
+    root = ROOT / "Assets/StreamingAssets/Models"
+    return [("Models/" + p.name, p) for p in sorted(root.glob("*.glb"))]
+
+
 def main() -> int:
+    if "--models-only" in sys.argv:
+        args = [a for a in sys.argv[1:] if a != "--models-only"]
+        models_v = int(args[0]) if args else 1
+        files = models_files()
+        if not files:
+            print("ERROR: models 來源為空", file=sys.stderr)
+            return 1
+        pack = build_pack("models", models_v, files, f"models-v{models_v}.zip")
+        (ROOT / "update/models-pack.json").write_text(
+            json.dumps({"dataPacks": [pack]}, ensure_ascii=False, indent=2) + "\n")
+        print("wrote update/models-pack.json（url 待託管後填入）")
+        return 0
     map_v = int(sys.argv[1]) if len(sys.argv) > 1 else 1
     audio_v = int(sys.argv[2]) if len(sys.argv) > 2 else 1
+    models_v = int(sys.argv[3]) if len(sys.argv) > 3 else 1
     data_root = ROOT / "Assets/StreamingAssets/Data"
     map_files = [("Data/" + str(p.relative_to(data_root)), p)
                  for p in data_root.rglob("*")
@@ -71,6 +94,9 @@ def main() -> int:
         return 1
     packs = [build_pack("map", map_v, map_files, f"map-v{map_v}.zip"),
              build_pack("audio", audio_v, audio_files, f"audio-v{audio_v}.zip")]
+    mf = models_files()
+    if mf:
+        packs.append(build_pack("models", models_v, mf, f"models-v{models_v}.zip"))
     fragment = {"dataPacks": packs}
     (ROOT / "update/data-packs.json").write_text(
         json.dumps(fragment, ensure_ascii=False, indent=2) + "\n")

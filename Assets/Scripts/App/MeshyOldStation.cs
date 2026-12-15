@@ -1,5 +1,6 @@
 using System;
 using GLTFast;
+using KaohsiungSim.Core;
 using GLTFast.Logging;
 using GLTFast.Materials;
 using GLTFast.Schema;
@@ -20,18 +21,46 @@ namespace KaohsiungSim.App
     {
         async void Start()
         {
-            try
+            // 階段 4：來源決策 已下載 models 包 > 內建 > 程序版 fallback
+            // （LandmarkBuilder 依同一決策建程序版，見 ModelPackLogic）。
+            string downloaded =
+                DataPackPaths.ResolveDownloadedOldStationModel();
+            bool hasDownloaded = downloaded != null;
+            ModelPackSession.SnapshotGlbExpected(hasDownloaded,
+                DataPackPaths.BuiltInOldStationModelIncluded);
+            if (!ModelPackSession.ShouldLoadGlb(hasDownloaded,
+                    DataPackPaths.BuiltInOldStationModelIncluded))
+            {
+                Debug.Log("[MeshyOldStation] 本 session 用程序版舊站"
+                    + "（downloaded=" + hasDownloaded
+                    + " builtIn=" + DataPackPaths.BuiltInOldStationModelIncluded
+                    + " proceduralBuilt="
+                    + ModelPackSession.ProceduralOldStationBuilt + "）");
+                return;
+            }
+            // 已下載包載入失敗時退回內建（若有），不讓舊站消失。
+            if (hasDownloaded && await TryLoad("file://" + downloaded))
+                return;
+            if (DataPackPaths.BuiltInOldStationModelIncluded)
             {
                 string url = Application.streamingAssetsPath
-                    + "/Models/old_station_meshy.glb";
+                    + "/" + DataPackPaths.OldStationModelRelativePath;
                 if (!url.Contains("://")) url = "file://" + url;
+                await TryLoad(url);
+            }
+        }
+
+        async System.Threading.Tasks.Task<bool> TryLoad(string url)
+        {
+            try
+            {
                 var gltf = new GltfImport(null, null,
                     new BuiltInMaterialGenerator());
                 bool ok = await gltf.Load(url);
                 if (!ok)
                 {
                     Debug.LogError("[MeshyOldStation] GLB 載入失敗 url=" + url);
-                    return;
+                    return false;
                 }
                 var root = new GameObject("MeshyOldStation");
                 // 模型底面 y=-0.548、頂 y=0.606；縮放後抬升使底面貼地
@@ -40,11 +69,15 @@ namespace KaohsiungSim.App
                 root.transform.localScale = new Vector3(21f, 15.2f, 11.6f);
                 bool inst = await gltf.InstantiateMainSceneAsync(root.transform);
                 Debug.Log("[MeshyOldStation] instantiate=" + inst
-                    + " children=" + root.transform.childCount);
+                    + " children=" + root.transform.childCount
+                    + " url=" + url);
+                if (!inst) Destroy(root);
+                return inst;
             }
             catch (Exception e)
             {
                 Debug.LogError("[MeshyOldStation] 例外: " + e);
+                return false;
             }
         }
     }

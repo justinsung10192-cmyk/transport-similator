@@ -547,6 +547,7 @@ namespace KaohsiungSim.App
                 BootDiagnostics.Step("ROUTE LOAD FAILED: " + error);
                 yield break;
             }
+            BootDiagnostics.MarkMenuVisible();
             // 必要資料包閘門（APK 瘦身階段 2 前置）：有可用地圖才開放出發。
             // 現行版有內建地圖，manifest 就緒即放行（行為不變）；瘦身版首次
             // 啟動無內建地圖時等待 map 資料包下載，失敗顯示重試、不得無地圖駕駛。

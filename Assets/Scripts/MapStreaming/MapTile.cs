@@ -48,7 +48,8 @@ namespace KaohsiungSim.MapStreaming
         public string HeightSource;
         public float ClearDx;   // v65 道路淨空預計算位移（tools/apply_road_clearance.py）
         public float ClearDz;
-        public bool ClearSkip;  // 侵入過深/推不開，略過生成
+        public bool ClearSkip;  // 推不開且縮不開才略過（原則上保留建築）
+        public float ClearScale = 1f;  // 大型佔地縮回路緣內比例
 
         public string Tag(string key)
         {
@@ -190,6 +191,7 @@ namespace KaohsiungSim.MapStreaming
                     ClearDx = (float)f.GetNumber("clear_dx", 0),
                     ClearDz = (float)f.GetNumber("clear_dz", 0),
                     ClearSkip = f.GetNumber("clear_skip", 0) > 0,
+                    ClearScale = (float)f.GetNumber("clear_scale", 1),
                 };
                 if (f.HasNumber("height_m")) feat.HeightM = (float)f.GetNumber("height_m");
                 if (f.HasNumber("levels")) feat.Levels = (float)f.GetNumber("levels");
