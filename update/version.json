@@ -1,7 +1,7 @@
 {
   "versionCode": 63,
   "versionName": "7.2",
-  "apkUrl": "https://muse.ai/files/1543908505467031/2360628331180635/9x6migza23eaoytvwk2oir2x/KaohsiungSim-universal-v63.apk",
+  "apkUrl": "https://github.com/justinsung10192-cmyk/transport-similator/releases/download/v63/KaohsiungSim-universal-v63.apk",
   "notes": "v63 Cloudflare主端點+GitHub備援、資料包Cloudflare託管；自動更新卡0%修復與完整性驗證",
   "publishedAt": "2026-12-15T00:05:07.630434+00:00",
   "apkSha256": "2499a660a90417d66e7f4b8b19a820b1ebdf975c8fa1b73a788813a78bdd81ac",
