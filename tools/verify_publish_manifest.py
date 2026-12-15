@@ -151,13 +151,24 @@ def verify(root, live_manifest=None):
         if not isinstance(vsize, int) or vsize <= 0:
             errors.append(f"apkVariants[{vid}]: apkSizeBytes 非正整數: "
                           f"{vsize!r}")
-        elif vmin < LEGACY_FLOOR_FIRST_FIXED_VERSION + 1 and \
-                vsize <= LEGACY_UPDATE_MIN_APK_BYTES:
+        elif vsize <= LEGACY_UPDATE_MIN_APK_BYTES and vmin < 77:
+            # v68-v76 認識 variant 但不查 ABI：x86_64（雷電）會抓到
+            # arm64 slim、缺 x86_64 libil2cpp 打不開（2026-12-15
+            # 使用者實測）。瘦身 variant 只能給 v77+（有 ABI 檢查）。
             errors.append(
                 f"apkVariants[{vid}]: 涵蓋 v{vmin} 起的舊客戶端但大小 "
                 f"{vsize} 未超過舊版下限 {LEGACY_UPDATE_MIN_APK_BYTES}，"
-                "瘦身 variant 的 minClientVersionCode 必須 >=68"
-                "（v67 客戶端不認識 variant、走頂層過渡包）")
+                "瘦身 variant 的 minClientVersionCode 必須 >=77"
+                "（v77 前客戶端不查 ABI，x86_64 會抓到 arm64 包）")
+        if vsize is not None and isinstance(vsize, int) and \
+                vsize <= LEGACY_UPDATE_MIN_APK_BYTES:
+            abis = var.get("abis")
+            if not isinstance(abis, list) or not abis or \
+                    not all(isinstance(a, str) and a for a in abis):
+                errors.append(
+                    f"apkVariants[{vid}]: 瘦身 variant 必須宣告 abis"
+                    "（如 [\"arm64-v8a\"]），否則 v77+ 客戶端無從"
+                    "判斷架構相容性")
     ranges.sort()
     for (a_min, a_max, a_id), (b_min, b_max, b_id) in \
             zip(ranges, ranges[1:]):

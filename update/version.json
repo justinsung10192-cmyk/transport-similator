@@ -9,10 +9,13 @@
   "apkVariants": [
     {
       "id": "slim",
-      "minClientVersionCode": 68,
+      "minClientVersionCode": 77,
       "apkUrl": "https://github.com/justinsung10192-cmyk/transport-similator/releases/download/v76/KaohsiungSim-slim-v76.apk",
       "apkSha256": "cf9a57ae32c97745ceb1b8a80a6f72b465a554e5063c85888279d5d8722638f2",
-      "apkSizeBytes": 32188828
+      "apkSizeBytes": 32188828,
+      "abis": [
+        "arm64-v8a"
+      ]
     }
   ],
   "dataPacks": [

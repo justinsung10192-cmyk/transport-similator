@@ -18,7 +18,8 @@ fail-closed 閘門（任一不過即不寫檔）：
   另一顆包）。
 - versionCode>=67 時頂層包必須 >50MiB（舊版更新下限）。
 - slim 包必須小於頂層包（否則分段無意義，多半是拿錯檔）；
-  slim 大小 <=50MiB 時 minClientVersionCode 必須 >=68。
+  slim 大小 <=50MiB 時 minClientVersionCode 必須 >=77 且宣告
+  abis=[arm64-v8a]（v77 前客戶端不查 ABI）。
 - 產生後以 verify_publish_manifest.verify() 對暫存 root 全檢，
   PASS 才寫入目標（--dry-run 只印不寫）。
 
@@ -34,7 +35,9 @@ import argparse, datetime, hashlib, json, pathlib, shutil, sys, tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 LEGACY_MIN = 50 * 1024 * 1024
-SLIM_MIN_CLIENT = 68  # 首個認識 apkVariants 的客戶端版號
+SLIM_MIN_CLIENT = 77  # 首個有 ABI 挑包檢查的客戶端版號（v77）；
+# v68-v76 認識 variant 但不查 ABI，x86_64 會抓到 arm64 slim
+# 安裝後打不開（2026-12-15 使用者雷電實測），slim 必須擋在外
 
 
 def sha256_of(path):
@@ -88,14 +91,16 @@ def build_manifest(code, name, notes, universal, slim, existing,
         if ssize >= usize:
             raise ValueError(
                 f"slim: 瘦身包 {ssize} 不小於頂層包 {usize}，疑似拿錯檔")
-        smin = slim_min_client if slim_min_client is not None else code
+        smin = slim_min_client if slim_min_client is not None else max(code, SLIM_MIN_CLIENT)
         if ssize <= LEGACY_MIN and smin < SLIM_MIN_CLIENT:
             raise ValueError(
                 f"slim: <=50MiB 的 variant minClientVersionCode={smin} "
-                f"< {SLIM_MIN_CLIENT}，會涵蓋不認識分段邏輯的舊客戶端")
+                f"< {SLIM_MIN_CLIENT}，會涵蓋不查 ABI 的舊客戶端"
+                "（x86_64 抓到 arm64 slim 會打不開）")
         manifest["apkVariants"] = [{
             "id": "slim",
             "minClientVersionCode": smin,
+            "abis": ["arm64-v8a"],
             "apkUrl": slim[1],
             "apkSha256": ssha,
             "apkSizeBytes": ssize,

@@ -109,8 +109,11 @@ namespace KaohsiungSim.UI
                 // 舊 manifest 無 variants 時行為與 v67 相同。
                 // v55 完整性：舊 manifest 無雜湊/大小時為 null/0，
                 // VerifyApkFile 相容放行（見 Core.UpdateIntegrity）。
+                string[] abis = SupportedAbis();
+                Debug.Log("[Update] abis=" + (abis == null
+                    ? "unknown" : string.Join(",", abis)));
                 var sel = UpdateVariantLogic.Select(
-                    root, CurrentVersionCode);
+                    root, CurrentVersionCode, abis);
                 apkUrl = sel != null ? sel.ApkUrl : null;
                 apkSha256 = sel != null ? sel.ApkSha256 : null;
                 apkSizeBytes = sel != null ? sel.ApkSizeBytes : 0;
@@ -134,6 +137,27 @@ namespace KaohsiungSim.UI
                     panel.SetActive(true);
                 }
             }
+        }
+
+        /// <summary>本機支援 ABI（android.os.Build.SUPPORTED_ABIS，
+        /// 如 arm64-v8a / x86_64）；非 Android 或讀取失敗回 null，
+        /// 挑包邏輯會因此跳過 ABI 受限的 slim 包退回雙架構包。</summary>
+        static string[] SupportedAbis()
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            try
+            {
+                using (var build = new AndroidJavaClass("android.os.Build"))
+                    return build.GetStatic<string[]>("SUPPORTED_ABIS");
+            }
+            catch (System.Exception e)
+            {
+                Debug.Log("[Update] SUPPORTED_ABIS failed: " + e.Message);
+                return null;
+            }
+#else
+            return null;
+#endif
         }
 
         void OnUpdateClicked()

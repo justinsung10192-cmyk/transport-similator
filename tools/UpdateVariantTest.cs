@@ -82,6 +82,30 @@ public static class UpdateVariantTest
             UpdateVariantLogic.Select(root2, 68).VariantId == "narrow"
             && UpdateVariantLogic.Select(root2, 75).VariantId == "wide");
 
+        // ABI 受限 slim（v77 起）：arm64 挑 slim，x86_64（雷電）
+        // 與未知 ABI 一律退回頂層雙架構包，不得抓到缺架構的包
+        string json3 = "{\"apkUrl\":\"https://example.com/v77/App-v77.apk\","
+            + "\"apkSha256\":\"" + Sha('a') + "\",\"apkSizeBytes\":61000000,"
+            + "\"apkVariants\":[{\"id\":\"slim\","
+            + "\"minClientVersionCode\":77,\"abis\":[\"arm64-v8a\"],"
+            + "\"apkUrl\":\"https://example.com/v77/App-slim-v77.apk\","
+            + "\"apkSha256\":\"" + Sha('b') + "\",\"apkSizeBytes\":32000000}]}";
+        JsonValue root3 = JsonMini.Parse(json3);
+        Check("abi-arm64-picks-slim", UpdateVariantLogic.Select(
+            root3, 77, new[] { "arm64-v8a", "armeabi-v7a" })
+            .VariantId == "slim");
+        Check("abi-x86_64-falls-back-top", UpdateVariantLogic.Select(
+            root3, 77, new[] { "x86_64", "x86" }).VariantId == null);
+        Check("abi-unknown-falls-back-top",
+            UpdateVariantLogic.Select(root3, 77, null).VariantId == null
+            && UpdateVariantLogic.Select(root3, 77, new string[0])
+                .VariantId == null);
+        Check("abi-case-insensitive", UpdateVariantLogic.Select(
+            root3, 80, new[] { "ARM64-V8A" }).VariantId == "slim");
+        // 未宣告 abis 的舊 variant 不受 ABI 影響（相容舊 manifest）
+        Check("no-abis-variant-unaffected", UpdateVariantLogic.Select(
+            root, 68, new[] { "x86_64" }).VariantId == "slim");
+
         // 空 manifest / 無 apkUrl 回 null，不丟例外
         Check("null-root", UpdateVariantLogic.Select(null, 68) == null);
         Check("no-url", UpdateVariantLogic.Select(

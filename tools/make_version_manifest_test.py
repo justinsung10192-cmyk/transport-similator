@@ -50,8 +50,9 @@ with tempfile.TemporaryDirectory() as td:
           man["apkSizeBytes"] == m.LEGACY_MIN + 1 and
           man["apkSha256"] == hashlib.sha256(
               b"\0" * (m.LEGACY_MIN + 1)).hexdigest())
-    check("slim variant min defaults to version code",
-          man["apkVariants"][0]["minClientVersionCode"] == 68 and
+    check("slim variant min defaults to 77 (first ABI-aware) + abis",
+          man["apkVariants"][0]["minClientVersionCode"] == 77 and
+          man["apkVariants"][0]["abis"] == ["arm64-v8a"] and
           man["apkVariants"][0]["apkSizeBytes"] == 32_000_000)
     check("dataPacks preserved", man["dataPacks"] == existing["dataPacks"])
 
@@ -74,11 +75,11 @@ with tempfile.TemporaryDirectory() as td:
                  lambda: m.build_manifest(
                      68, "7.7", "n", (uni, BASE + uni.name),
                      (uni, BASE + uni.name), existing))
-    expect_error("slim min client <68 rejected",
+    expect_error("slim min client <77 rejected (pre-ABI clients)",
                  lambda: m.build_manifest(
                      68, "7.7", "n", (uni, BASE + uni.name),
                      (slim, BASE + slim.name), existing,
-                     slim_min_client=67))
+                     slim_min_client=76))
     expect_error("missing apk rejected",
                  lambda: m.build_manifest(
                      68, "7.7", "n",

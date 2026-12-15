@@ -50,3 +50,16 @@ v69 分隔島只畫視覺（緣石+植栽），v69 筆記明言「v71 碰撞
   未實際開車撞島）、真機安裝/更新，不宣稱通過。
 - 路線圖 v69–v76 至此完成；下一步待使用者指示新方向
   （地景逐棟精細度 / 車輛建模精做 / 使用者電腦實跑驗證）。
+
+## 21:53 輪次：GitHub Release v76 + version.json 發布（Cloudflare 待重試）
+- GitHub Release v76 已發布（雙資產 sha256 與本機相符、
+  資產 URL HEAD 302 可下載）：
+  https://github.com/justinsung10192-cmyk/transport-similator/releases/tag/v76
+- GitHub main 已推 v76 程式碼/文件/version.json（commit
+  4d7679e），raw version.json 讀回 76/8.5。
+- Cloudflare publish_cloudflare.py 兩次逾時（全量 600s、
+  --manifests-only 280s，皆卡在 cloudflare execute 首步，
+  核准已通過），線上 version.json 仍 75/8.4。下輪優先
+  重跑 `python3 tools/publish_cloudflare.py --manifests-only`
+  並讀回確認 76；在此之前 Cloudflare 端客戶端不會收到
+  v76 更新提示（GitHub raw 端會）。
