@@ -170,8 +170,9 @@ namespace KaohsiungSim.NPC
                         if (lamp == 1 && !NpcBehaviorLogic.ShouldStopOnYellow(
                                 a.Profile, gap, a.Speed)) continue;
                         if (gap < nearestLineGap) nearestLineGap = gap;
-                        float t = gap < 1.2f ? 0f
-                            : a.Cruise * Mathf.Clamp01(gap / 18f);
+                        // v73 等減速曲線（舊線性曲線高速煞不住衝線）
+                        float t = NpcBehaviorLogic.SignalApproachSpeed(
+                            a.Profile, a.Scooter, a.Cruise, gap);
                         if (t < target) { target = t; signalBrake = true; }
                     }
                 }
@@ -182,6 +183,8 @@ namespace KaohsiungSim.NPC
                     foreach (Agent b in agents)
                     {
                         if (b == a || b.Sign != a.Sign) continue;
+                        // v73 只計同車道排隊（慢車道機車不拖慢汽車起步波）
+                        if (Mathf.Abs(b.Lane - a.Lane) > 0.6f) continue;
                         float g = (b.S - a.S) * a.Sign;
                         if (g > 0f && g < 40f && b.Speed < 0.6f) queue++;
                     }
@@ -209,11 +212,17 @@ namespace KaohsiungSim.NPC
                     float ahead = Vector3.Dot(toPlayer, a.Forward);
                     float lateral = Mathf.Abs(toPlayer.x * a.Forward.z
                                               - toPlayer.z * a.Forward.x);
-                    if (ahead > 4f && ahead < 16f && lateral < 1.7f)
+                    // v73 橫向門檻=公車半寬1.27+本車半寬+餘裕；
+                    // 偵測距離拉到 34m 並用等減速曲線停在接觸距外
+                    // （舊版停等中心距 7m < 接觸距 7.63m 車身重疊）
+                    float latLimit = 1.27f + (a.Scooter ? 0.28f : 0.89f) + 0.15f;
+                    if (ahead > 3f && ahead < 34f && lateral < latLimit)
                     {
                         playerBlocking = true;
                         target = Mathf.Min(target,
-                            a.Cruise * Mathf.Clamp01((ahead - 7f) / 9f));
+                            NpcBehaviorLogic.PlayerBlockTargetSpeed(
+                                a.Profile, a.Scooter, a.Cruise, ahead,
+                                NpcBehaviorLogic.PlayerStopCenterDist(a.Scooter)));
                     }
                 }
                 // v72 期望間距跟車（性格/相對速度預判，見 NpcBehaviorLogic）
@@ -224,7 +233,9 @@ namespace KaohsiungSim.NPC
                     float gap = (b.S - a.S) * a.Sign
                                 - (a.Scooter ? 0.85f : 2.23f)
                                 - (b.Scooter ? 0.85f : 2.23f);
-                    if (gap > -1f && gap < 34f)
+                    // v73 gap<0（車身已重疊）仍停等讓前車拉開，
+                    // 舊版 gap<=-1 直接忽略會穿車而過
+                    if (gap > -5f && gap < 34f)
                         target = Mathf.Min(target,
                             NpcBehaviorLogic.FollowTargetSpeed(
                                 a.Profile, a.Scooter, a.Cruise,
@@ -402,7 +413,27 @@ namespace KaohsiungSim.NPC
                 offset = roll < 0.85f
                     ? 140f + (float)rng.NextDouble() * 130f
                     : -(70f + (float)rng.NextDouble() * 60f);
-            a.S = Mathf.Clamp(playerS + offset, 8f, direction.PathLength - 8f);
+            // v73 重生淨空：候選位置與同向同車道車輛/玩家太近就
+            // 沿行進方向逐步挪移（舊版無檢查會疊車憑空出現）
+            float candidate = playerS + offset;
+            for (int attempt = 0; attempt < 10; attempt++)
+            {
+                float clamped = Mathf.Clamp(candidate, 8f,
+                    direction.PathLength - 8f);
+                float nearest = float.MaxValue;
+                foreach (Agent b in agents)
+                {
+                    if (b == a || b.Sign != a.Sign) continue;
+                    if (Mathf.Abs(b.Lane - a.Lane) > 0.6f) continue;
+                    nearest = Mathf.Min(nearest, Mathf.Abs(b.S - clamped));
+                }
+                if (NpcBehaviorLogic.IsSpawnClear(nearest,
+                        Mathf.Abs(clamped - playerS)))
+                { candidate = clamped; break; }
+                candidate += a.Sign * 18f;
+                if (attempt == 9) candidate = clamped;
+            }
+            a.S = Mathf.Clamp(candidate, 8f, direction.PathLength - 8f);
             a.Profile = RollProfile();
             a.Cruise = (a.Scooter
                 ? 7f + (float)rng.NextDouble() * 3f

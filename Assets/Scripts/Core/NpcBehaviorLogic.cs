@@ -123,6 +123,57 @@ namespace KaohsiungSim.Core
             return filtering ? 0.85f : 0f;
         }
 
+        // ---- v73 整體交通複查修正 ----
+        /// <summary>
+        /// 號誌接近目標速度：以舒適減速的等減速曲線 sqrt(2·a·gap)
+        /// 收速，保證能在停止線前停下。舊線性曲線 cruise·gap/18
+        /// 在高速時所需減速超過煞車率，會衝過停止線闖紅燈。
+        /// gap 為車頭距停止線（m），&lt;=0.8m 視為已到線停等。
+        /// </summary>
+        public static float SignalApproachSpeed(int profile, bool scooter,
+            float cruise, float gap)
+        {
+            if (gap <= 0.8f) return 0f;
+            float comfort = BrakeRate(profile, scooter) * 0.72f;
+            float v = (float)Math.Sqrt(2f * comfort * (gap - 0.8f));
+            return Math.Min(cruise, v);
+        }
+
+        /// <summary>
+        /// 玩家公車擋道時 NPC 目標速度：ahead 為兩車中心沿行進
+        /// 方向距離，stopCenterDist 為停等中心距（兩車半長和+
+        /// 安全間距）。等減速曲線收速至停等點；舊公式停在中心
+        /// 距 7m，小於公車(半長5.4)+汽車(2.23)=7.63m 接觸距，
+        /// 停等時車身已重疊，且 16m 才開始煞車高速煞不住。
+        /// </summary>
+        public static float PlayerBlockTargetSpeed(int profile, bool scooter,
+            float cruise, float ahead, float stopCenterDist)
+        {
+            float room = ahead - stopCenterDist;
+            if (room <= 0f) return 0f;
+            float comfort = BrakeRate(profile, scooter) * 0.8f;
+            float v = (float)Math.Sqrt(2f * comfort * room);
+            return Math.Min(cruise, v);
+        }
+
+        /// <summary>停等玩家公車的中心距：公車半長 5.4 + 本車半長
+        /// + 1.2m 安全間距。</summary>
+        public static float PlayerStopCenterDist(bool scooter)
+        {
+            return 5.4f + (scooter ? 0.85f : 2.23f) + 1.2f;
+        }
+
+        /// <summary>
+        /// 重生位置淨空：與同向同車道最近車輛距離須 >= 12m
+        /// （避免疊車/貼車憑空出現），與玩家距離須 >= 45m
+        /// （避免在視野中央憑空出現）。距離傳絕對值。
+        /// </summary>
+        public static bool IsSpawnClear(float nearestSameLaneDist,
+            float playerDist)
+        {
+            return nearestSameLaneDist >= 12f && playerDist >= 45f;
+        }
+
         // ---- 行人性格 ----
         public static float WalkSpeed(int profile, float baseSpeed)
         {
