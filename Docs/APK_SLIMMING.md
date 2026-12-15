@@ -79,3 +79,17 @@ DataPack 系統：Cloudflare 託管、sha256 驗證、persistentDataPath
   離線首開 UI 實景（需瘦身包移除內建地圖後才能實測）。
 - 下一步（等車站定案同批）：階段 1 arm64 單架構 + 階段 2 移除
   內建 MapTiles 後，以 KSIM_PERSISTENT_DIR 模擬三路徑實測。
+
+## 2026-12-15 v65 發布後推進（階段1+2 打包準備）
+- v65 manifest 已發布 Cloudflare + GitHub（versionCode 65 live 驗證），
+  apkUrl 為 GitHub Release v65 穩定連結。
+- 新增 tools/pack_apk_v66.sh：arm64 單架構（不含 x86_64 lib）、
+  assets staged 排除 Data/MapTiles（assert 不存在才打包）、
+  輸出 KaohsiungSim-arm64-v66.apk；build_il2cpp_universal.sh
+  新增可選 ABI 參數（arm64-v8a 只編單架構，省建置時間）。
+- 體積精算（zip 目錄，v65 78.19MiB）：剝 x86_64+內建地圖磚
+  約 44.06MiB，省 34.13MiB（重打包/簽名差異忽略，實測以 v66 為準）。
+- 驗證：bash -n 兩腳本 PASS、required_pack_gate_test ALL PASS、
+  check_csharp PASS。未建置 v66、未發布；下一步 bump
+  UpdateChecker 66/7.5（現 65/7.3，manifest 7.4 小不一致一併修正）、
+  Android 匯出、pack_apk_v66.sh、三路徑首開模擬後發布。
