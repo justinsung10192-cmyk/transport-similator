@@ -2,7 +2,7 @@
   "versionCode": 67,
   "versionName": "7.6",
   "apkUrl": "https://github.com/justinsung10192-cmyk/transport-similator/releases/download/v67/KaohsiungSim-universal-v67.apk",
-  "notes": "v67 修復瘦身後遊戲內更新驗證、首開 models 包同 session 換 GLB 舊站（過渡雙架構包）",
+  "notes": "v67 程式約61MB，首次另下載資料包約26MB（地圖7+廣播15+模型4），之後只更新有變的包",
   "publishedAt": "2026-12-15T04:48:21.888459+00:00",
   "apkSha256": "3fb0c205bdcf9160716d5bbcd4130be5140f85135ebf7bf9e872e2a8ea38cfa0",
   "apkSizeBytes": 61303672,
