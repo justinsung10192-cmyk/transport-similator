@@ -29,8 +29,10 @@ namespace KaohsiungSim.Vehicles
         public int LastHitSeverity { get; private set; }
         float hitCooldown;
 
-        const float BusHalfW = 1.27f;  // 車寬約 2.55m 近似
-        const float BusHalfL = 5.4f;   // 車長約 10.8m 近似
+        // v74 尺寸集中於 CollisionLogic 並涵蓋視覺外廓
+        // （舊 1.27/5.4 小於窗柱 1.305/保險桿 5.61，視覺先穿透）
+        const float BusHalfW = CollisionLogic.BusHalfW;
+        const float BusHalfL = CollisionLogic.BusHalfL;
 
         public void Initialize(Vector3 spawnPos, Vector3 forward, string routeLabel)
         {
@@ -197,7 +199,7 @@ namespace KaohsiungSim.Vehicles
                     swept.Cz = Mathf.Lerp(prevPos.z, pos.z, t);
                     float nx, nz, depth;
                     overlap = CollisionLogic.TryCircleObbOverlap(
-                        ped.Pos.x, ped.Pos.z, 0.35f, swept,
+                        ped.Pos.x, ped.Pos.z, CollisionLogic.PedRadius, swept,
                         out nx, out nz, out depth);
                 }
                 if (!overlap) continue;

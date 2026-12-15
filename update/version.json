@@ -1,18 +1,18 @@
 {
-  "versionCode": 73,
-  "versionName": "8.2",
-  "apkUrl": "https://github.com/justinsung10192-cmyk/transport-similator/releases/download/v73/KaohsiungSim-universal-v73.apk",
-  "notes": "v73 整體交通複查：NPC 擋道停等距離修正（不再與公車重疊）、號誌接近煞車曲線（高速不再衝線）、跟車穿車修正、重生淨空檢查、綠燈起步波排隊計數修正",
-  "publishedAt": "2026-12-15T11:11:41.428633+00:00",
-  "apkSha256": "b235f7e8c70c088fbdc591d2833029c577f268774335dbc61aad7f4bbd60f7a4",
-  "apkSizeBytes": 61426552,
+  "versionCode": 74,
+  "versionName": "8.3",
+  "apkUrl": "https://github.com/justinsung10192-cmyk/transport-similator/releases/download/v74/KaohsiungSim-universal-v74.apk",
+  "notes": "v74 車輛行人複查：穿越行人沿斑馬線至人行道、車流停於繪製停止線、碰撞尺寸涵蓋模型外廓、NPC 跟隨行駛中公車、有效車道重疊判定、行人靠右避讓、重生全重置與淨空",
+  "publishedAt": "2026-12-15T12:48:29.452281+00:00",
+  "apkSha256": "bbf9d501a0d9aff8d26aa760391323ab00d951760bde82ba16cfb33fe04e9cb8",
+  "apkSizeBytes": 61430648,
   "apkVariants": [
     {
       "id": "slim",
       "minClientVersionCode": 68,
-      "apkUrl": "https://github.com/justinsung10192-cmyk/transport-similator/releases/download/v73/KaohsiungSim-slim-v73.apk",
-      "apkSha256": "45916537008beeb1ee1fb94f312d50843eb2491c1977da06854af0f285ff01ce",
-      "apkSizeBytes": 32172444
+      "apkUrl": "https://github.com/justinsung10192-cmyk/transport-similator/releases/download/v74/KaohsiungSim-slim-v74.apk",
+      "apkSha256": "6563dba4e1219ea3a5bc5d54aca99c5d6e2f5a30badbb941e577cafe99da6f50",
+      "apkSizeBytes": 32176540
     }
   ],
   "dataPacks": [

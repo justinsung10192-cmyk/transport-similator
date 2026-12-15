@@ -849,7 +849,12 @@ namespace KaohsiungSim.MapStreaming
             Vector2 sp = arm.Node + arm.Dir * (offset + 1.2f)
                          - perp * (arm.Width * 0.5f + 0.9f);
             int phase = Mathf.Abs(arm.Dir.x) >= Mathf.Abs(arm.Dir.y) ? 0 : 1;
-            SignalCycle.RegisterSpot(sp, phase, arm.Dir); // v20 車流停等用
+            // v74 一併登記斑馬線/停止線幾何（與上方繪製公式同源：
+            // 斑馬線帶中心 offset、停止線 offset+2.3，皆在臂中心線）
+            SignalCycle.RegisterSpot(sp, phase, arm.Dir, arm.Node,
+                arm.Node + arm.Dir * offset,
+                arm.Node + arm.Dir * (offset + 2.3f),
+                arm.Width * 0.5f); // v20 車流停等用
             float syaw = Mathf.Atan2(arm.Dir.x, arm.Dir.y) * Mathf.Rad2Deg;
             MeshBuilder pole = getBucket("signal_pole",
                 new Color(0.32f, 0.34f, 0.34f), false, 0.4f).Builder;

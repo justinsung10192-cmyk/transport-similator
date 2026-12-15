@@ -11,8 +11,9 @@ namespace KaohsiungSim.NPC
     /// 1) 人行道行人 6 名：沿 83 路線 path 兩側人行道位置（中心線外 5.4m
     ///    近似）步行，物件池在玩家前後回收，雙腿/雙臂擺動。
     /// 2) 路口穿越行人 4 名：綁定 v20 號誌註冊點，站在路緣等候，
-    ///    平行車流相位綠燈（行人綠燈近似）時以約 1.25m/s 穿越約 13m；
-    ///    穿越線位置由號誌點推導近似，非逐路口實測斑馬線。
+    ///    平行車流相位綠燈（行人綠燈近似）時以約 1.25m/s 穿越；
+    ///    v74 穿越線與繪製斑馬線同源（SignalSpot.CrossCenter，
+    ///    全寬至兩側人行道），非逐路口實測斑馬線。
     /// v72 起行人性格/路緣張望/公車逼近退回或加速/行人道避讓。
     /// v71 起與玩家公車碰撞（被撞倒地計時後回收）；不與 NPC 車流
     /// 碰撞、不進騎樓；捷運模式不生成。
@@ -39,8 +40,10 @@ namespace KaohsiungSim.NPC
             public float DownTimer;  // v71 被撞倒地剩餘秒數
             public int Profile;      // v72 行人性格（NpcBehaviorLogic）
             public float Hesitate;   // v72 路緣張望剩餘（-1 未開始）
-            public float Avoid;      // v72 行人道避讓橫向偏移（平滑）
+            public float Avoid;      // v72 行人道避讓橫向偏移（平滑，v74 帶號）
             public bool TestFrozen;  // v72 撞擊自測凍結（不步行/不回收/不避讓）
+            public Vector3 SpotCenter; // v74 穿越路口斑馬線中心（去重用）
+            public bool HasSpot;
         }
 
         const int SidewalkCount = 6;
@@ -157,20 +160,41 @@ namespace KaohsiungSim.NPC
                     if (rel > 240f || rel < -140f
                         || w.S < 5f || w.S > direction.PathLength - 5f)
                     {
-                        w.S = Mathf.Clamp(playerS
-                            + (rng.NextDouble() < 0.7
-                                ? 90f + (float)rng.NextDouble() * 140f
-                                : -(50f + (float)rng.NextDouble() * 70f)),
-                            8f, direction.PathLength - 8f);
+                        // v74 重生淨空：與同側行人太近就換候選位置
+                        // （舊版無檢查，可能與既有行人重疊憑空出現）
+                        float candidate = w.S;
+                        for (int attempt = 0; attempt < 8; attempt++)
+                        {
+                            candidate = Mathf.Clamp(playerS
+                                + (rng.NextDouble() < 0.7
+                                    ? 90f + (float)rng.NextDouble() * 140f
+                                    : -(50f + (float)rng.NextDouble() * 70f)),
+                                8f, direction.PathLength - 8f);
+                            float nearest = float.MaxValue;
+                            foreach (Walker o in walkers)
+                            {
+                                if (o == w || o.Crosser) continue;
+                                if (Mathf.Abs(o.Side - w.Side) > 0.1f) continue;
+                                nearest = Mathf.Min(nearest,
+                                    Mathf.Abs(o.S - candidate));
+                            }
+                            if (NpcBehaviorLogic.IsPedSpawnClear(nearest))
+                                break;
+                        }
+                        w.S = candidate;
+                        w.Avoid = 0f;
                     }
-                    // v72 與對向行人接近時橫向讓開
+                    // v72 與對向行人接近時橫向讓開；v74 靠右帶號
+                    // （舊版恆正值，兩人同向外移仍正面重疊）
                     float avoidTarget = 0f;
                     foreach (Walker o in walkers)
                     {
                         if (o == w || o.Crosser || o.Sign == w.Sign) continue;
                         if (Mathf.Abs(o.Side - w.Side) > 0.1f) continue;
-                        avoidTarget = Mathf.Max(avoidTarget,
-                            NpcBehaviorLogic.SidewalkAvoidOffset(o.S - w.S, true));
+                        float cand = NpcBehaviorLogic.SidewalkAvoidOffset(
+                            o.S - w.S, true, w.Side, w.Sign);
+                        if (Mathf.Abs(cand) > Mathf.Abs(avoidTarget))
+                            avoidTarget = cand;
                     }
                     w.Avoid = Mathf.MoveTowards(w.Avoid, avoidTarget, dt * 0.8f);
                     PlaceSidewalk(w);
@@ -283,8 +307,10 @@ namespace KaohsiungSim.NPC
             {
                 // 平行車流綠燈 ≈ 行人綠燈：穿越方向與號誌臂軸向垂直，
                 // 平行相位為另一相位（1-SpotPhase）。剩餘綠燈須足夠
-                // 走完約 13m（10.4s＋2s 緩衝）才起步，避免綠末起步、
-                // 穿越中途變紅燈擋在路中。
+                // 走完全寬（15m 路約 17.4m，步速 1.06–1.56m/s 需
+                // 11–16s＋2s 緩衝，綠燈 26s 內可行）才起步，避免
+                // 綠末起步、穿越中途變紅燈擋在路中。緩衝 2s 亦涵蓋
+                // 路緣張望最長 1.8s。
                 float need = Vector3.Distance(w.From, w.To) / w.Speed + 2f;
                 bool greenOk = SignalCycle.GreenRemaining(
                     1 - w.SpotPhase, Time.time) >= need;
@@ -373,27 +399,51 @@ namespace KaohsiungSim.NPC
 
         void AssignSpot(Walker w)
         {
-            // 挑玩家前方 40–160m 內的號誌點（沿 path 距離近似）
+            // 挑玩家周邊 35–170m 內的號誌路口臂（v74 以斑馬線
+            // 中心計距、偏好玩家前方、排除其他穿越者已佔路口，
+            // 舊版多名穿越者可能同點重疊同行）
             SignalCycle.SignalSpot best = default(SignalCycle.SignalSpot);
             bool found = false;
             float bestScore = float.MaxValue;
             Vector2 pp = new Vector2(player.position.x, player.position.z);
+            Vector2 pf = new Vector2(player.forward.x, player.forward.z);
             foreach (SignalCycle.SignalSpot spot in SignalCycle.Spots)
             {
-                float d = Vector2.Distance(spot.Pos, pp);
+                float d = Vector2.Distance(spot.CrossCenter, pp);
                 if (d < 35f || d > 170f) continue;
-                float score = Mathf.Abs(d - 90f) + (float)rng.NextDouble() * 30f;
+                bool occupied = false;
+                foreach (Walker o in walkers)
+                {
+                    if (o == w || !o.Crosser || !o.HasSpot) continue;
+                    if (!o.Go.activeSelf) continue;
+                    float dx = o.SpotCenter.x - spot.CrossCenter.x;
+                    float dz = o.SpotCenter.z - spot.CrossCenter.y;
+                    if (dx * dx + dz * dz < 25f * 25f) { occupied = true; break; }
+                }
+                if (occupied) continue;
+                float score = Mathf.Abs(d - 90f)
+                              + (float)rng.NextDouble() * 30f;
+                // 玩家後方路口加罰分（穿越發生在視野外屬浪費）
+                if (Vector2.Dot(spot.CrossCenter - pp, pf) < 0f)
+                    score += 60f;
                 if (score < bestScore) { bestScore = score; best = spot; found = true; }
             }
             if (!found) { w.WaitTimer = 3f; return; }
             w.SpotPhase = best.Phase;
-            // 相位0=東西向臂：穿越方向南北向；相位1 反之（軸向近似）
-            Vector3 cross = best.Phase == 0
-                ? new Vector3(0f, 0f, rng.NextDouble() < 0.5 ? 1f : -1f)
-                : new Vector3(rng.NextDouble() < 0.5 ? 1f : -1f, 0f, 0f);
-            Vector3 center = new Vector3(best.Pos.x, 0.20f, best.Pos.y);
-            w.From = center - cross * 6.5f;
-            w.To = center + cross * 6.5f;
+            // v74 穿越幾何：沿斑馬線帶中心、垂直路口臂方向，
+            // 端點在兩側人行道（半寬+1.2m）。舊版以燈桿（路角）
+            // 為中心 ±6.5m 軸向穿越，端點落在車道內與街廓內，
+            // 行人走到路中就消失、起點埋在建築裡。
+            Vector2 perp = new Vector2(best.Dir.y, -best.Dir.x);
+            if (rng.NextDouble() < 0.5) perp = -perp;
+            Vector3 cross = new Vector3(perp.x, 0f, perp.y);
+            Vector3 center = new Vector3(
+                best.CrossCenter.x, 0.20f, best.CrossCenter.y);
+            float half = best.HalfWidth + 1.2f;
+            w.From = center - cross * half;
+            w.To = center + cross * half;
+            w.SpotCenter = center;
+            w.HasSpot = true;
             w.T = 0f;
             w.Crossing = false;
             w.Hesitate = -1f;

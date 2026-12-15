@@ -37,6 +37,7 @@ namespace KaohsiungSim.NPC
             public float Filter;     // v72 機車鑽車橫向偏移（平滑）
             public float StartWait;  // v72 綠燈起步反應延遲剩餘
             public bool WasHeld;     // v72 本相位曾因號誌停等
+            public bool SnapNext;    // v74 重生後朝向直接吸附（不 slerp）
         }
 
         const int CarCount = 8;
@@ -50,10 +51,12 @@ namespace KaohsiungSim.NPC
         System.Random rng;
         float playerS;
         float playerSTimer;
+        Vector3 prevPlayerPos; Vector3 playerVel; // v74 估公車速度（擋道跟隨）
         bool logged;
         int testIsolatedId = -1; // v72 撞擊自測隔離：只保留測試車，其餘車流停用
         // v20 號誌停等：附近號誌投影到 path 的停止線快取（2 秒刷新）
-        struct StopLine { public float S; public int Phase; }
+        // v74 Dir 為路口臂方向，只對朝路口接近（行進≈-Dir）的車輛生效
+        struct StopLine { public float S; public int Phase; public Vector2 Dir; }
         readonly List<StopLine> stopLines = new List<StopLine>();
         float stopLineTimer;
         bool stopLineLogged;
@@ -84,6 +87,7 @@ namespace KaohsiungSim.NPC
                 return;
             }
             rng = new System.Random(83017);
+            prevPlayerPos = player.position;
             playerS = dir.ClosestPathDistance(
                 new Vector2(player.position.x, player.position.z));
 
@@ -114,7 +118,8 @@ namespace KaohsiungSim.NPC
                     Scooter = true,
                     Sign = i % 2 == 0 ? 1 : -1,
                     // v72 機車慢車道偏移 3.85：舊 3.1 落在公車車體
-                    // 範圍內（右車道中心1.9+半寬1.27=邊緣3.17），
+                    // 範圍內（右車道中心1.9+半寬1.31=邊緣3.21，
+                    // v74 半寬校正後機車左緣 3.85-0.37=3.48 淨空0.27），
                     // 並行時 OBB 推擠會把公車持續推離車道
                     Lane = 3.85f,
                     Profile = RollProfile(),
@@ -138,6 +143,14 @@ namespace KaohsiungSim.NPC
         {
             if (agents.Count == 0 || player == null) return;
             float dt = Mathf.Min(Time.deltaTime, 0.1f);
+            if (dt > 0.001f)
+            {
+                Vector3 inst = (player.position - prevPlayerPos) / dt;
+                inst.y = 0f;
+                if (inst.magnitude > 30f) inst = inst.normalized * 30f;
+                playerVel = Vector3.Lerp(playerVel, inst, 0.25f);
+            }
+            prevPlayerPos = player.position;
             playerSTimer -= dt;
             if (playerSTimer <= 0f)
             {
@@ -164,7 +177,15 @@ namespace KaohsiungSim.NPC
                     foreach (StopLine line in stopLines)
                     {
                         if (line.Phase != axisPhase) continue;
-                        float gap = (line.S - a.S) * a.Sign - 7f;
+                        // v74 只對接近該路口臂的車輛生效：行進方向
+                        // 須朝路口（≈-Dir）。舊版對面臂的停止線也
+                        // 會讓已進入路口的車在路口中央減速。
+                        if (a.Forward.x * line.Dir.x
+                            + a.Forward.z * line.Dir.y > -0.5f) continue;
+                        // v74 gap=車頭距繪製停止線（舊版以燈桿投影
+                        // -7m，車頭停在停止線前約 4.4m，隊伍異常後退）
+                        float gap = (line.S - a.S) * a.Sign
+                                    - CollisionLogic.VehicleHalfL(a.Scooter);
                         if (gap < -1f || gap > 34f) continue;
                         // v72 黃燈依性格決策：能停就停、太近續行
                         if (lamp == 1 && !NpcBehaviorLogic.ShouldStopOnYellow(
@@ -184,7 +205,10 @@ namespace KaohsiungSim.NPC
                     {
                         if (b == a || b.Sign != a.Sign) continue;
                         // v73 只計同車道排隊（慢車道機車不拖慢汽車起步波）
-                        if (Mathf.Abs(b.Lane - a.Lane) > 0.6f) continue;
+                        // v74 以有效車道橫向重疊判定（被撞橫移者計入）
+                        if (!NpcBehaviorLogic.LaneOverlap(
+                                EffLane(a), a.Scooter, EffLane(b), b.Scooter))
+                            continue;
                         float g = (b.S - a.S) * a.Sign;
                         if (g > 0f && g < 40f && b.Speed < 0.6f) queue++;
                     }
@@ -212,27 +236,35 @@ namespace KaohsiungSim.NPC
                     float ahead = Vector3.Dot(toPlayer, a.Forward);
                     float lateral = Mathf.Abs(toPlayer.x * a.Forward.z
                                               - toPlayer.z * a.Forward.x);
-                    // v73 橫向門檻=公車半寬1.27+本車半寬+餘裕；
+                    // v73 橫向門檻=公車半寬+本車半寬+餘裕；
                     // 偵測距離拉到 34m 並用等減速曲線停在接觸距外
-                    // （舊版停等中心距 7m < 接觸距 7.63m 車身重疊）
-                    float latLimit = 1.27f + (a.Scooter ? 0.28f : 0.89f) + 0.15f;
+                    // （舊版停等中心距 7m < 接觸距車身重疊）
+                    // v74 帶入公車沿本車方向速度，行駛中可跟隨
+                    float latLimit = CollisionLogic.BusHalfW
+                        + CollisionLogic.VehicleHalfW(a.Scooter) + 0.15f;
                     if (ahead > 3f && ahead < 34f && lateral < latLimit)
                     {
                         playerBlocking = true;
+                        float leader = Vector3.Dot(playerVel, a.Forward);
                         target = Mathf.Min(target,
                             NpcBehaviorLogic.PlayerBlockTargetSpeed(
                                 a.Profile, a.Scooter, a.Cruise, ahead,
-                                NpcBehaviorLogic.PlayerStopCenterDist(a.Scooter)));
+                                NpcBehaviorLogic.PlayerStopCenterDist(a.Scooter),
+                                leader));
                     }
                 }
                 // v72 期望間距跟車（性格/相對速度預判，見 NpcBehaviorLogic）
                 foreach (Agent b in agents)
                 {
                     if (b == a || b.Sign != a.Sign) continue;
-                    if (Mathf.Abs(b.Lane - a.Lane) > 0.6f) continue;
+                    // v74 有效車道橫向重疊才跟車（被撞橫移進本車道
+                    // 的車輛舊版被忽略，後車直行穿入）
+                    if (!NpcBehaviorLogic.LaneOverlap(
+                            EffLane(a), a.Scooter, EffLane(b), b.Scooter))
+                        continue;
                     float gap = (b.S - a.S) * a.Sign
-                                - (a.Scooter ? 0.85f : 2.23f)
-                                - (b.Scooter ? 0.85f : 2.23f);
+                                - CollisionLogic.VehicleHalfL(a.Scooter)
+                                - CollisionLogic.VehicleHalfL(b.Scooter);
                     // v73 gap<0（車身已重疊）仍停等讓前車拉開，
                     // 舊版 gap<=-1 直接忽略會穿車而過
                     if (gap > -5f && gap < 34f)
@@ -283,7 +315,8 @@ namespace KaohsiungSim.NPC
                     || a.S < 5f || a.S > direction.PathLength - 5f)
                     Respawn(a);
                 a.Shove = Mathf.MoveTowards(a.Shove, 0f, dt * 0.35f);
-                Place(a, false);
+                Place(a, a.SnapNext);
+                a.SnapNext = false;
             }
             PublishCollision();
             if (!logged)
@@ -362,8 +395,8 @@ namespace KaohsiungSim.NPC
                     Pos = pos,
                     Vel = a.Forward * a.Speed,
                     HeadingDeg = heading,
-                    HalfW = a.Scooter ? 0.28f : 0.89f,
-                    HalfL = a.Scooter ? 0.85f : 2.23f,
+                    HalfW = CollisionLogic.VehicleHalfW(a.Scooter),
+                    HalfL = CollisionLogic.VehicleHalfL(a.Scooter),
                     Scooter = a.Scooter,
                 });
             }
@@ -375,13 +408,17 @@ namespace KaohsiungSim.NPC
             Vector2 pp = new Vector2(player.position.x, player.position.z);
             foreach (SignalCycle.SignalSpot spot in SignalCycle.Spots)
             {
-                if (Vector2.Distance(spot.Pos, pp) > 350f) continue;
-                float s = direction.ClosestPathDistance(spot.Pos);
+                if (Vector2.Distance(spot.StopPos, pp) > 350f) continue;
+                // v74 以繪製停止線中心投影（舊版燈桿在路角，投影
+                // 縱向差 1.1m 且橫向偏半寬+0.9，停止位置不準）
+                float s = direction.ClosestPathDistance(spot.StopPos);
                 Vector3 pos, fwd;
                 direction.PointAtDistance(s, out pos, out fwd);
-                // 號誌離路線 >18m 多半是平行街道的燈，不納入（避免誤停）
-                if (Vector2.Distance(spot.Pos, new Vector2(pos.x, pos.z)) > 18f) continue;
-                stopLines.Add(new StopLine { S = s, Phase = spot.Phase });
+                // 停止線離路線 >18m 多半是平行街道，不納入（避免誤停）
+                if (Vector2.Distance(spot.StopPos,
+                        new Vector2(pos.x, pos.z)) > 18f) continue;
+                stopLines.Add(new StopLine
+                { S = s, Phase = spot.Phase, Dir = spot.Dir });
             }
             if (!stopLineLogged && stopLines.Count > 0)
             {
@@ -424,7 +461,9 @@ namespace KaohsiungSim.NPC
                 foreach (Agent b in agents)
                 {
                     if (b == a || b.Sign != a.Sign) continue;
-                    if (Mathf.Abs(b.Lane - a.Lane) > 0.6f) continue;
+                    if (!NpcBehaviorLogic.LaneOverlap(
+                            a.Lane, a.Scooter, EffLane(b), b.Scooter))
+                        continue;
                     nearest = Mathf.Min(nearest, Mathf.Abs(b.S - clamped));
                 }
                 if (NpcBehaviorLogic.IsSpawnClear(nearest,
@@ -440,7 +479,26 @@ namespace KaohsiungSim.NPC
                 : 8.5f + (float)rng.NextDouble() * 3.5f)
                 * NpcBehaviorLogic.CruiseFactor(a.Profile);
             a.Speed = a.Cruise;
+            // v74 重生重置事故/行為殘留狀態：舊版 Shove/StunTimer
+            // 未清，被撞車輛回收後在新位置帶著橫移/停等憑空出現；
+            // 朝向吸附避免傳送後 slerp 期間車身斜置
             a.Filter = 0f; a.WasHeld = false; a.StartWait = 0f;
+            a.Shove = 0f; a.StunTimer = 0f; a.SnapNext = true;
+            if (a.Braking && a.TailMat != null)
+            {
+                a.Braking = false;
+                Color c = new Color(0.55f, 0.10f, 0.10f);
+                if (a.TailMat.HasProperty("_BaseColor"))
+                    a.TailMat.SetColor("_BaseColor", c);
+                if (a.TailMat.HasProperty("_Color"))
+                    a.TailMat.SetColor("_Color", c);
+            }
+        }
+
+        static float EffLane(Agent a)
+        {
+            return NpcBehaviorLogic.EffectiveLane(
+                a.Lane, a.Filter, a.Shove, a.Sign);
         }
 
         void Place(Agent a, bool snap)

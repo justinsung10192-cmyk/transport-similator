@@ -50,18 +50,36 @@ namespace KaohsiungSim.MapStreaming
         // v20 號誌位置註冊表：TileMeshBuilder 建燈時登記（世界座標+相位），
         // 供 TrafficManager 依號誌停等。座標四捨五入 2m 去重，上限防無限成長。
         // Dir：路口臂方向（節點→外側，燈面朝向）；v70 近景自測機位推導用
-        public struct SignalSpot { public Vector2 Pos; public int Phase; public Vector2 Dir; }
+        // v74 增登記路口幾何：Node 路口節點、CrossCenter 斑馬線帶中心
+        // （臂中心線上）、StopPos 繪製停止線中心、HalfWidth 臂路半寬。
+        // 舊版只有燈桿位置 Pos（路口近側右角：縱向 offset+1.2、橫向
+        // 半寬+0.9），行人穿越以桿位為中心 ±6.5m，端點落在路中與
+        // 街廓內（15m 路：桿橫向 8.4m，端點 1.9m 仍在車道內消失）；
+        // 車流停等以桿位投影 -7m，車頭停在繪製停止線前約 4.4m。
+        public struct SignalSpot
+        {
+            public Vector2 Pos; public int Phase; public Vector2 Dir;
+            public Vector2 Node; public Vector2 CrossCenter;
+            public Vector2 StopPos; public float HalfWidth;
+        }
         public static readonly List<SignalSpot> Spots = new List<SignalSpot>();
         static readonly HashSet<long> spotKeys = new HashSet<long>();
 
-        public static void RegisterSpot(Vector2 pos, int phase, Vector2 dir)
+        public static void RegisterSpot(Vector2 pos, int phase, Vector2 dir,
+            Vector2 node, Vector2 crossCenter, Vector2 stopPos,
+            float halfWidth)
         {
             if (Spots.Count >= 4000) return;
             long kx = Mathf.RoundToInt(pos.x * 0.5f) + 100000L;
             long kz = Mathf.RoundToInt(pos.y * 0.5f) + 100000L;
             long key = (kx << 32) | (uint)kz;
             if (!spotKeys.Add(key)) return;
-            Spots.Add(new SignalSpot { Pos = pos, Phase = phase & 1, Dir = dir });
+            Spots.Add(new SignalSpot
+            {
+                Pos = pos, Phase = phase & 1, Dir = dir,
+                Node = node, CrossCenter = crossCenter,
+                StopPos = stopPos, HalfWidth = halfWidth,
+            });
         }
 
         /// <summary>某相位在時間 t 的燈態：0 紅 / 1 黃 / 2 綠（與材質切換同一公式）。</summary>

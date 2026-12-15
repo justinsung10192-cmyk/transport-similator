@@ -18,6 +18,27 @@ namespace KaohsiungSim.Core
     /// </summary>
     public static class CollisionLogic
     {
+        // v74 車輛/行人碰撞尺寸集中定義（半寬/半長，m），與視覺
+        // 模型外廓對齊，避免舊版各處寫死且小於模型造成視覺穿透：
+        // 公車車體 2.5×11m、窗帶/裙邊寬 2.54、窗柱外緣 ±1.305、
+        // 保險桿 ±5.61（後照鏡外緣 ±1.56 不入碰撞，鏡可折疊近似）；
+        // 汽車車體 1.78×4.45、車輪外緣 ±0.93、燈具 ±2.27；
+        // 機車騎士手臂外緣 ±0.365、車輪前後緣 ±0.98；
+        // 行人手臂外緣 ±0.375。舊值公車 1.27/5.4、機車 0.28/0.85
+        // 分別短少 0.22m/0.13m，撞擊前視覺已重疊。
+        public const float BusHalfW = 1.31f;
+        public const float BusHalfL = 5.62f;
+        public const float CarHalfW = 0.93f;
+        public const float CarHalfL = 2.27f;
+        public const float ScooterHalfW = 0.37f;
+        public const float ScooterHalfL = 0.98f;
+        public const float PedRadius = 0.38f;
+
+        public static float VehicleHalfW(bool scooter)
+        { return scooter ? ScooterHalfW : CarHalfW; }
+        public static float VehicleHalfL(bool scooter)
+        { return scooter ? ScooterHalfL : CarHalfL; }
+
         public struct Obb
         {
             public float Cx, Cz;       // 中心

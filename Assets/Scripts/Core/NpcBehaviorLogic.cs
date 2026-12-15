@@ -117,10 +117,41 @@ namespace KaohsiungSim.Core
             return Math.Min(3.5f, 1.2f + gapToStopLine * 0.05f);
         }
 
-        /// <summary>鑽車時橫向偏移（靠車道外側，m，正值朝路緣）。</summary>
+        /// <summary>鑽車時橫向偏移（靠車道外側，m，正值朝路緣）。
+        /// v74 由 0.85 降為 0.75：機車半寬校正為 0.37 後，
+        /// 3.85+0.85+0.37=5.07 會壓到人行道行人（5.4-0.38=5.02），
+        /// 0.75 時外緣 4.97 仍在行人碰撞圓外。</summary>
         public static float ScooterFilterOffset(bool filtering)
         {
-            return filtering ? 0.85f : 0f;
+            return filtering ? 0.75f : 0f;
+        }
+
+        /// <summary>
+        /// v74 有效車道偏移（距中心線單側正值）：名義車道＋鑽車
+        /// 偏移＋被撞橫移。Place 以 right*(Sign*(Lane+Filter)+Shove)
+        /// 定位，故 Shove 換算回單側偏移須乘 Sign。跟車/排隊/重生
+        /// 淨空舊版只比名義 Lane，被撞橫移 1.3m 進鄰車道的車輛
+        /// 不被後車跟車邏輯看見，後車會直行穿入。
+        /// </summary>
+        public static float EffectiveLane(float lane, float filter,
+                                          float shove, int sign)
+        {
+            return lane + filter + sign * shove;
+        }
+
+        /// <summary>
+        /// v74 兩車橫向是否重疊（須跟車）：有效車道差小於半寬和
+        /// +0.2m 餘裕。舊版固定門檻 0.6m：汽車(1.9)與被撞橫移至
+        /// 2.55 的機車差 0.65m 被判不同車道，但半寬和
+        /// 0.93+0.37=1.30m 實際已重疊 0.65m。
+        /// 正常汽車/機車車道差 1.95m > 1.50m 不誤跟。
+        /// </summary>
+        public static bool LaneOverlap(float effLaneA, bool scooterA,
+                                       float effLaneB, bool scooterB)
+        {
+            float sum = CollisionLogic.VehicleHalfW(scooterA)
+                      + CollisionLogic.VehicleHalfW(scooterB) + 0.2f;
+            return Math.Abs(effLaneA - effLaneB) < sum;
         }
 
         // ---- v73 整體交通複查修正 ----
@@ -142,25 +173,32 @@ namespace KaohsiungSim.Core
         /// <summary>
         /// 玩家公車擋道時 NPC 目標速度：ahead 為兩車中心沿行進
         /// 方向距離，stopCenterDist 為停等中心距（兩車半長和+
-        /// 安全間距）。等減速曲線收速至停等點；舊公式停在中心
-        /// 距 7m，小於公車(半長5.4)+汽車(2.23)=7.63m 接觸距，
-        /// 停等時車身已重疊，且 16m 才開始煞車高速煞不住。
+        /// 安全間距），leaderSpeed 為公車沿本車行進方向速度
+        /// （同向正、迎面負）。等減速曲線收相對速度至停等點：
+        /// target = leader + sqrt(2·a·room)。v73 版漏了 leader，
+        /// 公車以 10m/s 行駛時 NPC 平衡點落在中心距約 25m 外
+        /// （room=10²/(2·3.12)=16m），永遠跟不上、車流在公車
+        /// 後方異常拉開；迎面時 leader 為負，目標更低提早停等。
         /// </summary>
         public static float PlayerBlockTargetSpeed(int profile, bool scooter,
-            float cruise, float ahead, float stopCenterDist)
+            float cruise, float ahead, float stopCenterDist,
+            float leaderSpeed)
         {
             float room = ahead - stopCenterDist;
-            if (room <= 0f) return 0f;
+            if (room <= 0f)
+                return Math.Max(0f, Math.Min(cruise, leaderSpeed));
             float comfort = BrakeRate(profile, scooter) * 0.8f;
-            float v = (float)Math.Sqrt(2f * comfort * room);
-            return Math.Min(cruise, v);
+            float v = leaderSpeed
+                      + (float)Math.Sqrt(2f * comfort * room);
+            return Math.Max(0f, Math.Min(cruise, v));
         }
 
-        /// <summary>停等玩家公車的中心距：公車半長 5.4 + 本車半長
-        /// + 1.2m 安全間距。</summary>
+        /// <summary>停等玩家公車的中心距：公車半長 + 本車半長
+        /// + 1.2m 安全間距（尺寸見 CollisionLogic，v74 校正）。</summary>
         public static float PlayerStopCenterDist(bool scooter)
         {
-            return 5.4f + (scooter ? 0.85f : 2.23f) + 1.2f;
+            return CollisionLogic.BusHalfL
+                   + CollisionLogic.VehicleHalfL(scooter) + 1.2f;
         }
 
         /// <summary>
@@ -208,14 +246,34 @@ namespace KaohsiungSim.Core
             return profile == Cautious ? PedRetreat : PedHurry;
         }
 
-        /// <summary>行人道避讓：與對向行人接近時橫向讓開的偏移（m）。</summary>
+        /// <summary>
+        /// 行人道避讓（v74 修正）：回傳寫入 Walker.Avoid 的帶號值，
+        /// PlaceSidewalk 以 Side*(5.4+Avoid) 定位。靠右通行：
+        /// 每人往自己行進方向右側讓，右側在 path 右軸的符號為
+        /// Sign，故 Avoid = Side*Sign*量。舊版恆回正值，兩名對向
+        /// 行人同側相遇時一起往外移、相對位置不變，仍正面重疊
+        /// 穿過彼此。量上限 0.38m：兩人分離 0.76m ≈ 行人寬和
+        /// 0.75m（手臂外緣 ±0.375），內側者位置 5.4-0.38=5.02m
+        /// 不壓鑽車機車外緣 4.97m。
+        /// </summary>
         public static float SidewalkAvoidOffset(float longitudinalGap,
-                                                bool oncoming)
+                                                bool oncoming,
+                                                float side, int sign)
         {
             if (!oncoming) return 0f;
             float g = Math.Abs(longitudinalGap);
             if (g > 6f) return 0f;
-            return 0.55f * (1f - g / 6f);
+            float amount = 0.38f * (1f - g / 6f);
+            return side * sign * amount;
+        }
+
+        /// <summary>
+        /// v74 人行道行人重生淨空：與同側最近行人距離須 >= 4m，
+        /// 避免回收重生與既有行人重疊憑空出現（舊版無檢查）。
+        /// </summary>
+        public static bool IsPedSpawnClear(float nearestSameSideDist)
+        {
+            return nearestSameSideDist >= 4f;
         }
 
         static float Clamp01(float v)
