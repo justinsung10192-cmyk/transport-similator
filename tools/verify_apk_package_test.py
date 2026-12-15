@@ -7,7 +7,7 @@ import tempfile
 import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from verify_apk_package import audit, REQUIRED  # noqa: E402
+from verify_apk_package import audit, REQUIRED, X86_64_REQUIRED  # noqa: E402
 
 
 def make_apk(path, entries):
@@ -45,6 +45,22 @@ def main():
             p = os.path.join(d, label.split()[0] + ".apk")
             make_apk(p, list(REQUIRED) + [extra])
             cases.append((label, audit(p) != []))
+
+        dual = os.path.join(d, "dual.apk")
+        make_apk(dual, list(REQUIRED) + list(X86_64_REQUIRED))
+        cases.append(("dual-arch passes with --allow-x86-64",
+                      audit(dual, allow_x86_64=True) == []))
+        cases.append(("dual-arch fails without flag (slim default)",
+                      audit(dual) != []))
+        half = os.path.join(d, "half-dual.apk")
+        make_apk(half, list(REQUIRED) + ["lib/x86_64/libil2cpp.so"])
+        cases.append(("half dual-arch fails with flag",
+                      audit(half, allow_x86_64=True) != []))
+        x86 = os.path.join(d, "x86.apk")
+        make_apk(x86, list(REQUIRED) + list(X86_64_REQUIRED)
+                 + ["lib/x86/libil2cpp.so"])
+        cases.append(("32-bit x86 still fails with flag",
+                      audit(x86, allow_x86_64=True) != []))
 
         bad = os.path.join(d, "bad.apk")
         open(bad, "wb").write(b"not a zip")

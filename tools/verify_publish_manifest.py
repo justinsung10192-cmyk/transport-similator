@@ -23,7 +23,11 @@
    片段的 version/size/sha 必須一致（防產包後忘了同步 manifest）。
 4. catalog.json：pack id 不重複、dependencies 皆存在、
    downloadUrl（若有）檔名須存在於 ContentPacks。
-5. 線上防降級（--live 或 --live-json）：線上 versionCode 不得
+5. 舊版更新下限：v65/v66 內含 50MiB MinApkBytes，v67 修復；
+   但跳過 v67 的舊用戶會直接被提示最新版，故 v67 起每一版
+   apkSizeBytes 都必須 >50MiB（雙架構過渡），直到有分段
+   升級機制為止，否則瘦身版會讓落後用戶永遠更新失敗。
+6. 線上防降級（--live 或 --live-json）：線上 versionCode 不得
    大於本機（防舊 manifest 蓋掉新版）；同版時 apkUrl 與
    dataPacks 必須與本機一致。--live 另 HEAD 檢查 apkUrl 的
    Content-Length 與 apkSizeBytes 一致（若有）。
@@ -38,6 +42,10 @@ import argparse, hashlib, json, pathlib, re, sys, urllib.request
 LIVE_VERSION_URL = ("https://kaohsiung-sim-update.justinsung1019-2"
                     ".workers.dev/update/version.json")
 PLACEHOLDERS = ("待上傳", "TODO", "PLACEHOLDER", "<", ">")
+# v65/v66 客戶端 UpdateIntegrity 下限；v67 修復，但落後用戶跳版
+# 直達最新版，之後每一版仍須超過此下限（見模組 docstring 第 5 點）。
+LEGACY_UPDATE_MIN_APK_BYTES = 50 * 1024 * 1024
+LEGACY_FLOOR_FIRST_FIXED_VERSION = 67
 
 
 def sha256_of(path):
@@ -92,6 +100,70 @@ def verify(root, live_manifest=None):
     if apk_sha is None or apk_size is None:
         warnings.append("version.json: 缺 apkSha256/apkSizeBytes，"
                         "客戶端無法驗證 APK 完整性")
+    if code is not None and code >= LEGACY_FLOOR_FIRST_FIXED_VERSION:
+        if not isinstance(apk_size, int) or \
+                apk_size <= LEGACY_UPDATE_MIN_APK_BYTES:
+            errors.append(
+                f"version.json: v{code} apkSizeBytes={apk_size!r} 未超過"
+                f"舊版更新下限 {LEGACY_UPDATE_MIN_APK_BYTES}：v65/v66 "
+                "用戶跳版直達此版會誤判下載不完整、永遠更新失敗；"
+                "須用 >50MiB 雙架構過渡包（或先做分段升級機制）")
+
+    # v68 分段升級 apkVariants：頂層 apkUrl 永遠是舊客戶端（不認識
+    # variants）的 >50MiB 過渡包（上方下限閘門不變）；variant 只給
+    # 認識分段邏輯的新客戶端。涵蓋 <=66 的 variant 若瘦身，舊邏輯
+    # 客戶端雖不會挑它，但範圍宣告本身就是發布錯誤，fail-closed。
+    variants = version.get("apkVariants") or []
+    if not isinstance(variants, list):
+        errors.append("apkVariants: 非陣列")
+        variants = []
+    seen_vids, ranges = set(), []
+    for var in variants:
+        if not isinstance(var, dict):
+            errors.append(f"apkVariants: 非物件 {var!r}")
+            continue
+        vid = var.get("id")
+        if not vid or vid in seen_vids:
+            errors.append(f"apkVariants: id 缺失或重複 {vid!r}")
+        seen_vids.add(vid)
+        vmin = var.get("minClientVersionCode", 0)
+        vmax = var.get("maxClientVersionCode")
+        if not isinstance(vmin, int) or vmin < 0:
+            errors.append(f"apkVariants[{vid}]: minClientVersionCode "
+                          f"非非負整數: {vmin!r}")
+            continue
+        if vmax is not None and (not isinstance(vmax, int) or vmax < vmin):
+            errors.append(f"apkVariants[{vid}]: maxClientVersionCode "
+                          f"小於 min 或非整數: {vmax!r}")
+            continue
+        ranges.append((vmin, vmax if vmax is not None else 1 << 30, vid))
+        vurl = var.get("apkUrl") or ""
+        if not vurl.startswith("https://"):
+            errors.append(f"apkVariants[{vid}]: apkUrl 非 https: {vurl!r}")
+        elif code is not None and (f"/v{code}/" not in vurl
+                                   or f"v{code}" not in
+                                   vurl.rsplit("/", 1)[-1]):
+            errors.append(f"apkVariants[{vid}]: apkUrl 未指向 v{code}: {vurl}")
+        if not re.fullmatch(r"[0-9a-f]{64}", var.get("apkSha256") or ""):
+            errors.append(f"apkVariants[{vid}]: apkSha256 缺失或格式錯誤"
+                          "（variant 必須可驗證）")
+        vsize = var.get("apkSizeBytes")
+        if not isinstance(vsize, int) or vsize <= 0:
+            errors.append(f"apkVariants[{vid}]: apkSizeBytes 非正整數: "
+                          f"{vsize!r}")
+        elif vmin < LEGACY_FLOOR_FIRST_FIXED_VERSION + 1 and \
+                vsize <= LEGACY_UPDATE_MIN_APK_BYTES:
+            errors.append(
+                f"apkVariants[{vid}]: 涵蓋 v{vmin} 起的舊客戶端但大小 "
+                f"{vsize} 未超過舊版下限 {LEGACY_UPDATE_MIN_APK_BYTES}，"
+                "瘦身 variant 的 minClientVersionCode 必須 >=68"
+                "（v67 客戶端不認識 variant、走頂層過渡包）")
+    ranges.sort()
+    for (a_min, a_max, a_id), (b_min, b_max, b_id) in \
+            zip(ranges, ranges[1:]):
+        if b_min <= a_max:
+            errors.append(f"apkVariants: 範圍重疊 {a_id!r} 與 {b_id!r}"
+                          "（挑包將不確定）")
 
     packs = version.get("dataPacks") or []
     seen_ids = set()

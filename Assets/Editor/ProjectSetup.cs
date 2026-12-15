@@ -249,9 +249,13 @@ namespace KaohsiungSim.Editor
             PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevel34;
             PlayerSettings.SetScriptingBackend(
                 BuildTargetGroup.Android, ScriptingImplementation.IL2CPP);
-            // universal：真機 arm64 + 雷電等模擬器 x86_64
-            PlayerSettings.Android.targetArchitectures =
-                AndroidArchitecture.ARM64 | AndroidArchitecture.X86_64;
+            // v66 瘦身正式包只出 arm64（手機實機）；未設環境變數時維持
+            // universal（真機 arm64 + 雷電等模擬器 x86_64）供本機相容測試。
+            bool arm64Only = Environment.GetEnvironmentVariable(
+                "KSIM_ANDROID_ARM64_ONLY") == "1";
+            PlayerSettings.Android.targetArchitectures = arm64Only
+                ? AndroidArchitecture.ARM64
+                : AndroidArchitecture.ARM64 | AndroidArchitecture.X86_64;
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.LandscapeLeft;
             // 強制 OpenGLES3：Vulkan 在雷電等模擬器與部分手機驅動易黑畫面/閃退
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, false);

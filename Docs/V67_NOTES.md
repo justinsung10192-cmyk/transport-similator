@@ -56,3 +56,21 @@ models 包下載完也要下次啟動才換 GLB（V66_NOTES 已知限制）。
   `verify_apk_package.py <apk> --min-size-bytes 52428800` 驗證），
   或請使用者手動下載安裝 v67 一次；v68 起可再瘦身。
   未打包、未發布；真機更新流程未驗證。
+
+## 12:33 輪次：過渡包閘門補強（修正「v68 再瘦身」假設）
+- 修正上節假設：跳過 v67 的 v65/v66 用戶會被直接提示最新版，
+  若 v68 瘦回 ~32MB，落後用戶仍裝不進去。故 v67 起每一版都須
+  >50MiB（雙架構），直到有分段升級機制（依客戶端版號給不同
+  manifest）為止；不能只過渡一版。
+- `verify_publish_manifest.py` 新增舊版下限閘門：versionCode>=67
+  且 apkSizeBytes 缺失或 <=50MiB 即 FAIL（publish_cloudflare
+  preflight 已接此 verify，發布路徑自動生效）。測試 18/18 PASS
+  （含 v67 瘦身 FAIL、v68 瘦身 FAIL、過渡包 PASS）。
+- `verify_apk_package.py` 新增 `--allow-x86-64` 雙架構模式：
+  原閘門一律禁止 x86_64，會誤擋刻意雙架構的過渡包；新模式
+  允許且要求 x86_64 libil2cpp/libunity 齊全，32 位元 x86 仍
+  禁止。測試 17/17 PASS；v66 包以過渡參數驗證正確 FAIL
+  （大小不足+缺 x86_64 庫），arm64 預設模式仍 PASS。
+- `pack_apk_v67.sh`：修正過時前置註解（67/7.6、雙架構勿設
+  arm64-only），結尾接上 verify_apk_package 雙架構+下限閘門。
+- 本輪未打包未發布（主對話 Android 匯出進行中）；真機未驗證。

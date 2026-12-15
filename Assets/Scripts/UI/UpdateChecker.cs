@@ -17,8 +17,8 @@ namespace KaohsiungSim.UI
     /// </summary>
     public class UpdateChecker : MonoBehaviour
     {
-        public const int CurrentVersionCode = 66;
-        public const string CurrentVersionName = "7.5";
+        public const int CurrentVersionCode = 67;
+        public const string CurrentVersionName = "7.6";
         // v63：Cloudflare 穩定端點為主、GitHub raw 備援（任一成功即用）。
         static readonly string[] VersionUrls =
         {
@@ -85,11 +85,19 @@ namespace KaohsiungSim.UI
             {
                 if (root == null) yield break;
                 int latest = (int)root.GetNumber("versionCode", 0);
-                apkUrl = root.GetString("apkUrl", null);
-                // v55 完整性：舊 manifest 無此二欄位時為 null/0，
+                // v68 分段升級：依本機版號從 apkVariants 挑包
+                // （新版可走瘦身包），挑不到退回頂層過渡包；
+                // 舊 manifest 無 variants 時行為與 v67 相同。
+                // v55 完整性：舊 manifest 無雜湊/大小時為 null/0，
                 // VerifyApkFile 相容放行（見 Core.UpdateIntegrity）。
-                apkSha256 = root.GetString("apkSha256", null);
-                apkSizeBytes = (long)root.GetNumber("apkSizeBytes", 0);
+                var sel = UpdateVariantLogic.Select(
+                    root, CurrentVersionCode);
+                apkUrl = sel != null ? sel.ApkUrl : null;
+                apkSha256 = sel != null ? sel.ApkSha256 : null;
+                apkSizeBytes = sel != null ? sel.ApkSizeBytes : 0;
+                if (sel != null && sel.VariantId != null)
+                    Debug.Log("[Update] variant=" + sel.VariantId
+                        + " size=" + apkSizeBytes);
                 string name = root.GetString("versionName", latest.ToString());
                 string notes = root.GetString("notes", "");
                 Debug.Log("[Update] current=" + CurrentVersionCode + " latest=" + latest);

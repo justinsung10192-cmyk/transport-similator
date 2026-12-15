@@ -1,11 +1,11 @@
 {
-  "versionCode": 66,
-  "versionName": "7.5",
-  "apkUrl": "https://github.com/justinsung10192-cmyk/transport-similator/releases/download/v66/KaohsiungSim-arm64-v66.apk",
-  "notes": "v66 站前道路淨空修復、APK 瘦身（79MB→32MB，地圖/廣播/舊站模型改資料包下載）",
-  "publishedAt": "2026-12-15T03:54:44.075039+00:00",
-  "apkSha256": "8cfe1633700432ca569c94d2a5d61e16b03aa3230ec17742ad4c957436c59cbe",
-  "apkSizeBytes": 32102812,
+  "versionCode": 67,
+  "versionName": "7.6",
+  "apkUrl": "https://github.com/justinsung10192-cmyk/transport-similator/releases/download/v67/KaohsiungSim-universal-v67.apk",
+  "notes": "v67 修復瘦身後遊戲內更新驗證、首開 models 包同 session 換 GLB 舊站（過渡雙架構包）",
+  "publishedAt": "2026-12-15T04:48:21.888459+00:00",
+  "apkSha256": "3fb0c205bdcf9160716d5bbcd4130be5140f85135ebf7bf9e872e2a8ea38cfa0",
+  "apkSizeBytes": 61303672,
   "dataPacks": [
     {
       "id": "map",
