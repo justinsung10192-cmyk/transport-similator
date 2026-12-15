@@ -1,3 +1,4 @@
+using KaohsiungSim.Core;
 using KaohsiungSim.MapStreaming;
 using UnityEngine;
 
@@ -5,7 +6,9 @@ namespace KaohsiungSim.Vehicles
 {
     /// <summary>
     /// 公車自由駕駛（運動學自行車模型）：W 油門、S 煞車（停妥後續按倒車）、A/D 轉向。
-    /// 轉向角隨速度收斂，建築 AABB 碰撞推擠（CollisionWorld），撞擊減速。
+    /// 轉向角隨速度收斂，建築 AABB 碰撞推擠（CollisionWorld）；
+    /// v71 起 NPC 車輛 OBB 碰撞與行人圓碰撞（CollisionLogic），
+    /// 依撞擊分級減速並回報管理器後果（停等/倒地）。
     /// 車長約 11m 級距（市區公車近似，精細化再依車型查證）。
     /// </summary>
     public class BusController : VehicleController
@@ -20,6 +23,15 @@ namespace KaohsiungSim.Vehicles
 
         VehicleModelBuilder.BusModel model;
 
+        // v71 碰撞統計（供 HUD/評分後續使用）與減速冷卻
+        public int VehicleHitCount { get; private set; }
+        public int PedestrianHitCount { get; private set; }
+        public int LastHitSeverity { get; private set; }
+        float hitCooldown;
+
+        const float BusHalfW = 1.27f;  // 車寬約 2.55m 近似
+        const float BusHalfL = 5.4f;   // 車長約 10.8m 近似
+
         public void Initialize(Vector3 spawnPos, Vector3 forward, string routeLabel)
         {
             transform.position = new Vector3(spawnPos.x, 0f, spawnPos.z);
@@ -28,6 +40,18 @@ namespace KaohsiungSim.Vehicles
             SpeedMps = 0f;
             lastSpeedMps = 0f;
             model = VehicleModelBuilder.BuildBus(transform, routeLabel);
+        }
+
+        /// <summary>v71 撞擊自測專用：重置位置/朝向/速度（不重建模型）。</summary>
+        public void ResetPoseForTest(Vector3 pos, Vector3 forward)
+        {
+            transform.position = new Vector3(pos.x, 0f, pos.z);
+            HeadingDeg = Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg;
+            transform.rotation = Quaternion.Euler(0f, HeadingDeg, 0f);
+            SpeedMps = 0f;
+            lastSpeedMps = 0f;
+            SteerAngleDeg = 0f;
+            hitCooldown = 0f;
         }
 
         public override Vector3 DoorWorldPosition
@@ -98,7 +122,9 @@ namespace KaohsiungSim.Vehicles
             Vector3 pos = transform.position + transform.forward * SpeedMps * dt;
             pos.y = 0f;
 
-            // 建築碰撞：車頭/車尾雙圓推擠
+            // 建築碰撞：車頭/車尾雙圓推擠（減速加冷卻，
+            // 避免貼牆滑行每幀乘 0.35 把車黏死）
+            hitCooldown = Mathf.Max(0f, hitCooldown - dt);
             bool hitFront, hitRear;
             Vector3 front = pos + transform.forward * 3.6f;
             Vector3 rear = pos - transform.forward * 3.6f;
@@ -108,7 +134,72 @@ namespace KaohsiungSim.Vehicles
             {
                 Vector3 correction = (resolvedFront - front) + (resolvedRear - rear);
                 pos += correction * 0.5f;
-                SpeedMps *= 0.35f;
+                if (hitCooldown <= 0f && Mathf.Abs(SpeedMps) > 1f)
+                {
+                    SpeedMps *= 0.35f;
+                    hitCooldown = 0.5f;
+                }
+            }
+
+            // v71 NPC 車輛碰撞：公車 OBB vs 車輛 OBB（SAT 推擠）
+            var busObb = new CollisionLogic.Obb
+            {
+                Cx = pos.x, Cz = pos.z, HalfW = BusHalfW, HalfL = BusHalfL,
+                HeadingRad = HeadingDeg * Mathf.Deg2Rad,
+            };
+            Vector3 busVel = transform.forward * SpeedMps;
+            foreach (CollisionWorld.DynVehicle v in CollisionWorld.Vehicles)
+            {
+                float dx = v.Pos.x - pos.x, dz = v.Pos.z - pos.z;
+                if (dx * dx + dz * dz > 15f * 15f) continue;
+                var other = new CollisionLogic.Obb
+                {
+                    Cx = v.Pos.x, Cz = v.Pos.z, HalfW = v.HalfW, HalfL = v.HalfL,
+                    HeadingRad = v.HeadingDeg * Mathf.Deg2Rad,
+                };
+                float nx, nz, depth;
+                if (!CollisionLogic.TryObbOverlap(busObb, other,
+                        out nx, out nz, out depth)) continue;
+                pos.x += nx * depth;
+                pos.z += nz * depth;
+                busObb.Cx = pos.x; busObb.Cz = pos.z;
+                float closing = CollisionLogic.ClosingSpeed(
+                    busVel.x, busVel.z, v.Vel.x, v.Vel.z, nx, nz);
+                int severity = CollisionLogic.ImpactSeverity(closing);
+                if (severity > 0 && hitCooldown <= 0f)
+                {
+                    SpeedMps *= CollisionLogic.BusSpeedRetention(severity);
+                    busVel = transform.forward * SpeedMps;
+                    hitCooldown = 0.5f;
+                    VehicleHitCount++;
+                    LastHitSeverity = severity;
+                    if (CollisionWorld.OnVehicleHit != null)
+                        CollisionWorld.OnVehicleHit(v.Id, -nx, -nz, severity);
+                    Debug.Log("[Collision] 撞擊車輛 id=" + v.Id
+                              + " severity=" + severity
+                              + " closing=" + closing.ToString("0.0"));
+                }
+            }
+
+            // v71 行人碰撞：行人圓 vs 公車 OBB
+            foreach (CollisionWorld.DynPedestrian ped in CollisionWorld.Pedestrians)
+            {
+                float dx = ped.Pos.x - pos.x, dz = ped.Pos.z - pos.z;
+                if (dx * dx + dz * dz > 9f * 9f) continue;
+                float nx, nz, depth;
+                if (!CollisionLogic.TryCircleObbOverlap(
+                        ped.Pos.x, ped.Pos.z, 0.35f, busObb,
+                        out nx, out nz, out depth)) continue;
+                if (Mathf.Abs(SpeedMps) < 0.3f) continue; // 靜止時行人自行繞行近似
+                float hitSpeed = SpeedMps;
+                SpeedMps *= CollisionLogic.BusRetentionAfterPedHit(hitSpeed);
+                PedestrianHitCount++;
+                LastHitSeverity = CollisionLogic.ImpactSeverity(
+                    Mathf.Abs(hitSpeed));
+                if (CollisionWorld.OnPedestrianHit != null)
+                    CollisionWorld.OnPedestrianHit(ped.Id, ped.Pos, hitSpeed);
+                Debug.Log("[Collision] 撞擊行人 id=" + ped.Id
+                          + " speed=" + hitSpeed.ToString("0.0"));
             }
             transform.position = pos;
 

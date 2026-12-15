@@ -1,18 +1,18 @@
 {
-  "versionCode": 70,
-  "versionName": "7.9",
-  "apkUrl": "https://github.com/justinsung10192-cmyk/transport-similator/releases/download/v70/KaohsiungSim-universal-v70.apk",
-  "notes": "v70 台灣版交通號誌：橫式燈箱+遮光罩、小綠人倒數、近側右角桿",
-  "publishedAt": "2026-12-15T07:59:11.463880+00:00",
-  "apkSha256": "88177996aeb206fe0511e90f4e5cef9166256dab35d1dcabed2c0c46f3d14369",
-  "apkSizeBytes": 61336440,
+  "versionCode": 71,
+  "versionName": "8.0",
+  "apkUrl": "https://github.com/justinsung10192-cmyk/transport-similator/releases/download/v71/KaohsiungSim-universal-v71.apk",
+  "notes": "v71 車輛與行人碰撞：OBB 碰撞分級、NPC 被撞停等、行人倒地、公車靠右車道出生",
+  "publishedAt": "2026-12-15T09:28:29.449170+00:00",
+  "apkSha256": "af6b0c2002e380211dd78ffc72323a273da7ac4efe2529782f59c797148cfc5d",
+  "apkSizeBytes": 61418360,
   "apkVariants": [
     {
       "id": "slim",
       "minClientVersionCode": 68,
-      "apkUrl": "https://github.com/justinsung10192-cmyk/transport-similator/releases/download/v70/KaohsiungSim-slim-v70.apk",
-      "apkSha256": "1eb792ecb60358c9e1d496d39a86d6f7e99a161d1383248c164f4bbed528943c",
-      "apkSizeBytes": 32123292
+      "apkUrl": "https://github.com/justinsung10192-cmyk/transport-similator/releases/download/v71/KaohsiungSim-slim-v71.apk",
+      "apkSha256": "9c5b000e0dd64d529fee389ff54a8e5600e9411db760233d7cee42574ebb5c30",
+      "apkSizeBytes": 32168348
     }
   ],
   "dataPacks": [

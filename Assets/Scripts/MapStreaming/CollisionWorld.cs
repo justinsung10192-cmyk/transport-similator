@@ -36,6 +36,36 @@ namespace KaohsiungSim.MapStreaming
 
         public static void Clear() { ByTile.Clear(); }
 
+        // ---- v71 動態碰撞體：NPC 車輛與行人 ----
+        // TrafficManager / PedestrianManager 每幀發布快照，
+        // BusController 以 CollisionLogic OBB/圓測試推擠，
+        // 撞擊後果經 callback 回報各管理器（減速/停等/倒地）。
+        public struct DynVehicle
+        {
+            public int Id;
+            public Vector3 Pos;
+            public Vector3 Vel;
+            public float HeadingDeg;
+            public float HalfW, HalfL;
+            public bool Scooter;
+        }
+
+        public struct DynPedestrian
+        {
+            public int Id;
+            public Vector3 Pos;
+            public bool Crossing;
+        }
+
+        public static readonly List<DynVehicle> Vehicles = new List<DynVehicle>();
+        public static readonly List<DynPedestrian> Pedestrians =
+            new List<DynPedestrian>();
+
+        /// <summary>玩家撞 NPC 車輛：(id, 推擠方向 xz, 分級 0..3)。</summary>
+        public static System.Action<int, float, float, int> OnVehicleHit;
+        /// <summary>玩家撞行人：(id, 撞擊點, 公車速度 m/s 帶號)。</summary>
+        public static System.Action<int, Vector3, float> OnPedestrianHit;
+
         /// <summary>
         /// 圓形（xz）與附近建築推擠：回傳修正後位置，hit 表示有碰撞。
         /// 只查圓心所在與相鄰分塊，成本與全圖規模無關。

@@ -13,7 +13,8 @@ namespace KaohsiungSim.NPC
     /// 2) 路口穿越行人 4 名：綁定 v20 號誌註冊點，站在路緣等候，
     ///    平行車流相位綠燈（行人綠燈近似）時以約 1.25m/s 穿越約 13m；
     ///    穿越線位置由號誌點推導近似，非逐路口實測斑馬線。
-    /// 不與玩家/車流碰撞、不進騎樓；捷運模式不生成。
+    /// v71 起與玩家公車碰撞（被撞倒地計時後回收）；不與 NPC 車流
+    /// 碰撞、不進騎樓；捷運模式不生成。
     /// 暫停（timeScale=0）時同步凍結。
     /// </summary>
     public class PedestrianManager : MonoBehaviour
@@ -34,6 +35,7 @@ namespace KaohsiungSim.NPC
             public float T;        // 0 等候 / 0..1 穿越進度
             public bool Crossing;
             public float WaitTimer;
+            public float DownTimer;  // v71 被撞倒地剩餘秒數
         }
 
         const int SidewalkCount = 6;
@@ -92,6 +94,8 @@ namespace KaohsiungSim.NPC
                 w.Go.SetActive(false);
                 walkers.Add(w);
             }
+            CollisionWorld.OnPedestrianHit = HandlePedestrianHit;
+            PublishCollision();
             Debug.Log("[Pedestrian] 行人生成 sidewalk=" + SidewalkCount
                       + " crossers=" + CrosserCount);
         }
@@ -109,6 +113,24 @@ namespace KaohsiungSim.NPC
             }
             foreach (Walker w in walkers)
             {
+                if (w.DownTimer > 0f)
+                {
+                    // v71 倒地中：計時結束後起身回收（穿越者離場、
+                    // 人行道者由下方範圍檢查回收重生）
+                    w.DownTimer -= dt;
+                    if (w.DownTimer <= 0f)
+                    {
+                        if (w.Crosser)
+                        {
+                            w.Go.SetActive(false);
+                            w.Crossing = false;
+                            w.T = 0f;
+                            w.WaitTimer = 4f + (float)rng.NextDouble() * 8f;
+                        }
+                        else w.S = playerS - 200f; // 觸發回收重生
+                    }
+                    continue;
+                }
                 if (w.Crosser) UpdateCrosser(w, dt);
                 else
                 {
@@ -127,10 +149,76 @@ namespace KaohsiungSim.NPC
                     Swing(w, dt, true);
                 }
             }
+            PublishCollision();
             if (!logged)
             {
                 logged = true;
                 Debug.Log("[Pedestrian] 首幀更新 walkers=" + walkers.Count);
+            }
+        }
+
+        // v71 被公車撞擊：倒地（依車速計時），不做傷害模擬；
+        // 低速推擠同樣跌倒短暫停留，避免行人穿車而過。
+        void HandlePedestrianHit(int id, Vector3 at, float busSpeedMps)
+        {
+            if (id < 0 || id >= walkers.Count) return;
+            Walker w = walkers[id];
+            if (w.DownTimer > 0f || !w.Go.activeSelf) return;
+            w.DownTimer = CollisionLogic.PedDownSeconds(busSpeedMps);
+            Vector3 pos = w.Go.transform.position;
+            pos.y = 0.28f;
+            w.Go.transform.position = pos;
+            // 繞自身右軸躺倒（近似倒地姿態）
+            Vector3 right = w.Go.transform.right;
+            w.Go.transform.rotation =
+                Quaternion.AngleAxis(86f, right) * w.Go.transform.rotation;
+            Swing(w, 0f, false);
+            Debug.Log("[Pedestrian] 行人被撞 id=" + id
+                      + " busSpeed=" + busSpeedMps.ToString("0.0")
+                      + " down=" + w.DownTimer.ToString("0") + "s");
+        }
+
+        /// <summary>
+        /// v71 撞擊自測（-crashtest 專用，一般玩家不呼叫）：
+        /// 把一名人行道行人靜止放在玩家前方 aheadM 公尺、
+        /// 中心線右側 lateralM 公尺處（車道內），供自動駕駛
+        /// 驗證圓-OBB 碰撞與倒地後果。回傳行人 id。
+        /// </summary>
+        public int PlaceTestPedestrianAhead(float aheadM, float lateralM)
+        {
+            if (direction == null || player == null
+                || walkers.Count == 0) return -1;
+            float ps = direction.ClosestPathDistance(
+                new Vector2(player.position.x, player.position.z));
+            Walker w = walkers[0];
+            w.S = ps + aheadM;
+            w.Side = lateralM / 5.4f; // PlaceSidewalk 以 Side*5.4 偏移
+            w.Sign = 1;
+            w.Speed = 0f;
+            w.DownTimer = 0f;
+            w.Go.SetActive(true);
+            PlaceSidewalk(w);
+            PublishCollision();
+            Debug.Log("[CrashTest] test pedestrian id=0 ahead="
+                      + aheadM.ToString("0.0")
+                      + " lateral=" + lateralM.ToString("0.0"));
+            return 0;
+        }
+
+        void PublishCollision()
+        {
+            CollisionWorld.Pedestrians.Clear();
+            for (int i = 0; i < walkers.Count; i++)
+            {
+                Walker w = walkers[i];
+                if (!w.Go.activeSelf || w.DownTimer > 0f) continue;
+                CollisionWorld.Pedestrians.Add(
+                    new CollisionWorld.DynPedestrian
+                    {
+                        Id = i,
+                        Pos = w.Go.transform.position,
+                        Crossing = w.Crossing,
+                    });
             }
         }
 

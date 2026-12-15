@@ -42,6 +42,8 @@ namespace KaohsiungSim.App
         GameObject npcGo;
         TrafficManager traffic; // v18 移動車流（公車模式）
         GameObject trafficGo;
+        PedestrianManager pedestrians; // v21 街頭行人
+        GameObject pedGo;
 
         int dwellStopIndex = -1;
         bool dwellServedTarget;
@@ -110,6 +112,7 @@ namespace KaohsiungSim.App
             StartCoroutine(SelfTestIfRequested());
             StartCoroutine(LandmarkShotsIfRequested());
             StartCoroutine(SignalShotsIfRequested());
+            StartCoroutine(CrashTestIfRequested());
             }
             catch (System.Exception e)
             {
@@ -436,6 +439,119 @@ namespace KaohsiungSim.App
             Application.Quit();
         }
 
+        /// <summary>
+        /// v71 本機自測：-crashtest <輸出目錄> 實際撞擊驗證。
+        /// 自動駕駛（TouchThrottle）直行追撞前方停等 NPC 汽車，
+        /// 再重置回起站撞擊車道內靜止行人；以 BusController
+        /// 撞擊計數/分級與管理器後果 log 判定 PASS/FAIL，
+        /// 兩階段各寫 .ready 供外部截圖。一般玩家不帶參數不受影響。
+        /// </summary>
+        IEnumerator CrashTestIfRequested()
+        {
+            string[] args = System.Environment.GetCommandLineArgs();
+            int idx = System.Array.IndexOf(args, "-crashtest");
+            if (idx < 0 || idx + 1 >= args.Length) yield break;
+            string dir = args[idx + 1];
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = 30;
+            System.IO.Directory.CreateDirectory(dir);
+            float waited = 0f;
+            while (state != State.Menu && waited < 120f)
+            {
+                waited += Time.deltaTime;
+                yield return null;
+            }
+            StartRoute("bus_83", "outbound");
+            yield return new WaitForSeconds(3f); // 等 NPC/分塊就緒
+            var bus = vehicle as BusController;
+            if (bus == null || traffic == null || pedestrians == null)
+            {
+                Debug.Log("[CrashTest] FAIL bus/traffic/pedestrians null");
+                System.IO.File.WriteAllText(
+                    System.IO.Path.Combine(dir, "done.txt"), "FAIL null\n");
+                Application.Quit();
+                yield break;
+            }
+
+            // 階段一：追撞前方 16m 停等汽車（同車道）
+            int vehId = traffic.PlaceTestVehicleAhead(16f);
+            float maxVehSpeed = 0f, speedAfterVehHit = -1f;
+            waited = 0f;
+            while (bus.VehicleHitCount == 0 && waited < 20f)
+            {
+                DriveInput.TouchThrottle = 1f;
+                DriveInput.TouchBrake = 0f;
+                DriveInput.TouchSteer = 0f;
+                maxVehSpeed = Mathf.Max(maxVehSpeed, bus.SpeedMps);
+                waited += Time.deltaTime;
+                yield return null;
+            }
+            speedAfterVehHit = bus.SpeedMps;
+            int vehSeverity = bus.LastHitSeverity;
+            DriveInput.TouchThrottle = 0f;
+            DriveInput.TouchBrake = 1f;
+            Debug.Log("[CrashTest] vehicle phase id=" + vehId
+                      + " hits=" + bus.VehicleHitCount
+                      + " severity=" + vehSeverity
+                      + " maxSpeed=" + maxVehSpeed.ToString("0.0")
+                      + " speedAfter=" + speedAfterVehHit.ToString("0.0"));
+            System.IO.File.WriteAllText(
+                System.IO.Path.Combine(dir, "crash_vehicle.ready"), "1");
+            yield return new WaitForSeconds(2f); // 外部截圖＋煞停
+
+            // 階段二：重置回起站右車道，撞擊前方 11m 車道內行人
+            // （停等測試車仍在 16m 處，行人接觸點在其之前）
+            StopInfo origin = currentDirection.Stops[0];
+            Vector3 forward;
+            Vector3 spawn = currentDirection.ClosestPointOnPath(
+                origin.Position, out forward);
+            spawn += new Vector3(forward.z, 0f, -forward.x) * 1.9f;
+            DriveInput.TouchBrake = 0f;
+            bus.ResetPoseForTest(spawn, forward);
+            yield return new WaitForSeconds(0.5f);
+            int pedId = pedestrians.PlaceTestPedestrianAhead(11f, 1.9f);
+            float maxPedSpeed = 0f;
+            waited = 0f;
+            while (bus.PedestrianHitCount == 0 && waited < 20f)
+            {
+                DriveInput.TouchThrottle = 1f;
+                DriveInput.TouchBrake = 0f;
+                DriveInput.TouchSteer = 0f;
+                maxPedSpeed = Mathf.Max(maxPedSpeed, bus.SpeedMps);
+                waited += Time.deltaTime;
+                yield return null;
+            }
+            float speedAfterPedHit = bus.SpeedMps;
+            int pedSeverity = bus.LastHitSeverity;
+            DriveInput.TouchThrottle = 0f;
+            DriveInput.TouchBrake = 1f;
+            Debug.Log("[CrashTest] pedestrian phase id=" + pedId
+                      + " hits=" + bus.PedestrianHitCount
+                      + " severity=" + pedSeverity
+                      + " maxSpeed=" + maxPedSpeed.ToString("0.0")
+                      + " speedAfter=" + speedAfterPedHit.ToString("0.0"));
+            System.IO.File.WriteAllText(
+                System.IO.Path.Combine(dir, "crash_pedestrian.ready"), "1");
+            yield return new WaitForSeconds(2f);
+
+            bool pass = bus.VehicleHitCount >= 1 && vehSeverity >= 1
+                        && bus.PedestrianHitCount >= 1 && pedSeverity >= 1
+                        && speedAfterVehHit < maxVehSpeed
+                        && speedAfterPedHit < maxPedSpeed;
+            Debug.Log("[CrashTest] " + (pass ? "PASS" : "FAIL")
+                      + " vehHits=" + bus.VehicleHitCount
+                      + " pedHits=" + bus.PedestrianHitCount);
+            System.IO.File.WriteAllText(
+                System.IO.Path.Combine(dir, "done.txt"),
+                (pass ? "PASS" : "FAIL")
+                + " vehHits=" + bus.VehicleHitCount
+                + " vehSeverity=" + vehSeverity
+                + " pedHits=" + bus.PedestrianHitCount
+                + " pedSeverity=" + pedSeverity + "\n");
+            DriveInput.ResetTouch();
+            Application.Quit();
+        }
+
         void BuildEnvironment()
         {
             var camGo = new GameObject("Main Camera");
@@ -739,6 +855,11 @@ namespace KaohsiungSim.App
             {
                 Vector3 forward;
                 Vector3 spawn = currentDirection.ClosestPointOnPath(origin.Position, out forward);
+                // v71 path 為道路中心線：公車出生在靠右車道（與 NPC
+                // 車流 Lane=1.9 同源），不再跨中心線與對向車道重疊
+                // （舊版靜止等候時對向車會撞上出生點）。
+                Vector3 spawnRight = new Vector3(forward.z, 0f, -forward.x);
+                spawn += spawnRight * 1.9f;
                 var bus = vehicleGo.AddComponent<BusController>();
                 bus.Initialize(spawn, forward, "83");
                 vehicle = bus;
@@ -750,10 +871,10 @@ namespace KaohsiungSim.App
             trafficGo.transform.SetParent(transform, false);
             traffic = trafficGo.AddComponent<TrafficManager>();
             traffic.Initialize(currentDirection, route.Mode, vehicleGo.transform);
-            var pedGo = new GameObject("PedestrianManager"); // v21 街頭行人
+            pedGo = new GameObject("PedestrianManager"); // v21 街頭行人
             pedGo.transform.SetParent(transform, false);
-            pedGo.AddComponent<PedestrianManager>()
-                 .Initialize(currentDirection, route.Mode, vehicleGo.transform);
+            pedestrians = pedGo.AddComponent<PedestrianManager>();
+            pedestrians.Initialize(currentDirection, route.Mode, vehicleGo.transform);
 
             vehicle.HarshBrake += OnHarshBrake;
             vehicle.DoorsFullyOpened += OnDoorsFullyOpened;
@@ -877,6 +998,7 @@ namespace KaohsiungSim.App
             if (signsRoot != null) Destroy(signsRoot);
             if (npcGo != null) Destroy(npcGo);
             if (trafficGo != null) Destroy(trafficGo);
+            if (pedGo != null) Destroy(pedGo); // v71 舊版漏銷毀，換路線會殘留行人管理器
             vehicle = null;
             vehicleGo = null;
             signsRoot = null;
@@ -884,6 +1006,8 @@ namespace KaohsiungSim.App
             npcGo = null;
             traffic = null;
             trafficGo = null;
+            pedestrians = null;
+            pedGo = null;
             tracker = null;
             cameraRig.SetVehicle(null);
             DriveInput.ResetTouch();

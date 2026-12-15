@@ -11,9 +11,9 @@ namespace KaohsiungSim.NPC
     /// 台灣靠右行駛近似：同向車在中心線右側車道、機車靠右慢車道位置，
     /// 對向車在中心線另一側；車道偏移為固定近似值（path 無路寬資料，
     /// 窄路段可能貼近路緣，誠實標註）。車輛以物件池在玩家前後回收重生，
-    /// 同車道跟車減速（前方 14m 內減速保持間距），不與玩家車輛碰撞、
-    /// v20 起依 v19 動態號誌停等（同軸向相位、停止線近似）並亮煞車燈；
-    /// 仍不與玩家碰撞、不轉入橫交道路，屬街景活性近似、非交通流模擬。
+    /// 同車道跟車減速（前方 14m 內減速保持間距），v20 起依 v19 動態號誌停等（同軸向相位、停止線近似）並亮煞車燈；
+    /// v71 起與玩家公車 OBB 碰撞（被撞減速/停等/橫移），玩家擋道時
+    /// 同車道 NPC 減速停等；仍不轉入橫交道路，屬街景活性近似、非交通流模擬。
     /// 捷運模式不生成（地下/高架段無道路車流）。
     /// </summary>
     public class TrafficManager : MonoBehaviour
@@ -30,6 +30,8 @@ namespace KaohsiungSim.NPC
             public Vector3 Forward;      // v20 行進方向（判號誌相位軸向）
             public Material TailMat;     // v20 獨立尾燈材質（煞車亮起）
             public bool Braking;
+            public float Shove;      // v71 被撞橫向位移（m，衰減回車道）
+            public float StunTimer;  // v71 被撞停等秒數
         }
 
         const int CarCount = 8;
@@ -113,6 +115,8 @@ namespace KaohsiungSim.NPC
                 agents.Add(a);
             }
             foreach (Agent a in agents) Place(a, true);
+            CollisionWorld.OnVehicleHit = HandleVehicleHit;
+            PublishCollision();
             Debug.Log("[Traffic] 車流生成 cars=" + CarCount
                       + " scooters=" + ScooterCount + " playerS=" + playerS.ToString("0"));
         }
@@ -157,6 +161,20 @@ namespace KaohsiungSim.NPC
                     signalStopLogged = true;
                     Debug.Log("[Traffic] 號誌停等中（紅/黃燈前停車）phase=" + axisPhase);
                 }
+                // v71 被撞停等：事故現場暫停，之後自行駛離
+                if (a.StunTimer > 0f) { a.StunTimer -= dt; target = 0f; }
+                // v71 玩家公車擋在前方同車道 → 減速停等，不穿車而過
+                // （以車頭方向投影近似；玩家橫停路中亦會讓同向車停等）
+                {
+                    Vector3 toPlayer = player.position - a.Go.transform.position;
+                    toPlayer.y = 0f;
+                    float ahead = Vector3.Dot(toPlayer, a.Forward);
+                    float lateral = Mathf.Abs(toPlayer.x * a.Forward.z
+                                              - toPlayer.z * a.Forward.x);
+                    if (ahead > 4f && ahead < 16f && lateral < 1.7f)
+                        target = Mathf.Min(target,
+                            a.Cruise * Mathf.Clamp01((ahead - 7f) / 9f));
+                }
                 foreach (Agent b in agents)
                 {
                     if (b == a || b.Sign != a.Sign) continue;
@@ -182,8 +200,10 @@ namespace KaohsiungSim.NPC
                 if (rel > AheadRange || rel < -BehindRange
                     || a.S < 5f || a.S > direction.PathLength - 5f)
                     Respawn(a);
+                a.Shove = Mathf.MoveTowards(a.Shove, 0f, dt * 0.35f);
                 Place(a, false);
             }
+            PublishCollision();
             if (!logged)
             {
                 logged = true;
@@ -191,6 +211,73 @@ namespace KaohsiungSim.NPC
                 foreach (Agent a in agents)
                     if (Mathf.Abs(a.S - playerS) < 150f) near++;
                 Debug.Log("[Traffic] 首幀更新 near150m=" + near + "/" + agents.Count);
+            }
+        }
+
+        // v71 玩家撞擊後果：依分級減速/停等，橫向被推開後緩慢回車道
+        void HandleVehicleHit(int id, float pushX, float pushZ, int severity)
+        {
+            if (id < 0 || id >= agents.Count) return;
+            Agent a = agents[id];
+            a.Speed = CollisionLogic.NpcSpeedAfterHit(a.Speed, severity);
+            a.StunTimer = Mathf.Max(a.StunTimer,
+                CollisionLogic.NpcStunSeconds(severity));
+            // 推擠方向（由公車指向本車）投影到 path 右側軸
+            Vector3 fwd = a.Forward * a.Sign;
+            Vector3 right = new Vector3(fwd.z, 0f, -fwd.x);
+            float lateral = pushX * right.x + pushZ * right.z;
+            a.Shove = Mathf.Clamp(a.Shove + lateral * 0.45f, -1.3f, 1.3f);
+            Debug.Log("[Traffic] 車輛被撞 id=" + id + " severity=" + severity
+                      + " scooter=" + a.Scooter);
+        }
+
+        /// <summary>
+        /// v71 撞擊自測（-crashtest 專用，一般玩家不呼叫）：
+        /// 把一輛同向汽車停在玩家前方 aheadM 公尺的同車道，
+        /// 供自動駕駛追撞驗證 OBB 碰撞/分級/後果。回傳車輛 id。
+        /// </summary>
+        public int PlaceTestVehicleAhead(float aheadM)
+        {
+            if (direction == null || player == null) return -1;
+            float ps = direction.ClosestPathDistance(
+                new Vector2(player.position.x, player.position.z));
+            for (int i = 0; i < agents.Count; i++)
+            {
+                Agent a = agents[i];
+                if (a.Scooter || a.Sign <= 0) continue;
+                a.S = ps + aheadM;
+                a.Speed = 0f;
+                a.Cruise = 0f; // 自測期間保持停等（模擬前方塞車）
+                a.Shove = 0f;
+                a.StunTimer = 0f;
+                Place(a, true);
+                PublishCollision();
+                Debug.Log("[CrashTest] test vehicle id=" + i
+                          + " ahead=" + aheadM.ToString("0.0"));
+                return i;
+            }
+            return -1;
+        }
+
+        void PublishCollision()
+        {
+            CollisionWorld.Vehicles.Clear();
+            for (int i = 0; i < agents.Count; i++)
+            {
+                Agent a = agents[i];
+                Vector3 pos = a.Go.transform.position;
+                float heading = Mathf.Atan2(a.Forward.x, a.Forward.z)
+                                * Mathf.Rad2Deg;
+                CollisionWorld.Vehicles.Add(new CollisionWorld.DynVehicle
+                {
+                    Id = i,
+                    Pos = pos,
+                    Vel = a.Forward * a.Speed,
+                    HeadingDeg = heading,
+                    HalfW = a.Scooter ? 0.28f : 0.89f,
+                    HalfL = a.Scooter ? 0.85f : 2.23f,
+                    Scooter = a.Scooter,
+                });
             }
         }
 
@@ -243,7 +330,7 @@ namespace KaohsiungSim.NPC
             direction.PointAtDistance(a.S, out pos, out forward);
             Vector3 right = new Vector3(forward.z, 0f, -forward.x);
             // 靠右行駛：同向偏右 +Lane、對向偏左 -Lane（即對向車的右側）
-            pos += right * (a.Sign * a.Lane);
+            pos += right * (a.Sign * a.Lane + a.Shove);
             pos.y = 0.14f; // 主要道路路面高（v16 分層）
             Vector3 travel = forward * a.Sign;
             a.Forward = travel;
