@@ -2,12 +2,12 @@
   "dataPacks": [
     {
       "id": "map",
-      "version": 2,
-      "file": "map-v2.zip",
-      "sizeBytes": 7211554,
-      "sha256": "67055bb33a946794ba4fa95c3b37a0ed46f19281c0b7b8812f95f9ba0013c8e5",
+      "version": 3,
+      "file": "map-v3.zip",
+      "sizeBytes": 7212959,
+      "sha256": "404ed609469c8ea5bfcc7a535c3b837c51f379660e86270b8c28962655512dd4",
       "fileCount": 2035,
-      "url": ""
+      "url": "https://kaohsiung-sim-update.justinsung1019-2.workers.dev/packs/map-v3.zip"
     },
     {
       "id": "audio",
@@ -16,6 +16,15 @@
       "sizeBytes": 15167674,
       "sha256": "00ef32ba3ddc56cbdf805d7bff1916fcc2f9cee91c35b656a0e9ad19f6559dca",
       "fileCount": 44,
+      "url": ""
+    },
+    {
+      "id": "models",
+      "version": 1,
+      "file": "models-v1.zip",
+      "sizeBytes": 3676385,
+      "sha256": "077d8ccc38516a7399801b2d4fd2b66c04b9b6d36e5614164594c9dd60001ffc",
+      "fileCount": 1,
       "url": ""
     }
   ]
