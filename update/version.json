@@ -1,18 +1,18 @@
 {
-  "versionCode": 74,
-  "versionName": "8.3",
-  "apkUrl": "https://github.com/justinsung10192-cmyk/transport-similator/releases/download/v74/KaohsiungSim-universal-v74.apk",
-  "notes": "v74 車輛行人複查：穿越行人沿斑馬線至人行道、車流停於繪製停止線、碰撞尺寸涵蓋模型外廓、NPC 跟隨行駛中公車、有效車道重疊判定、行人靠右避讓、重生全重置與淨空",
-  "publishedAt": "2026-12-15T12:48:29.452281+00:00",
-  "apkSha256": "bbf9d501a0d9aff8d26aa760391323ab00d951760bde82ba16cfb33fe04e9cb8",
-  "apkSizeBytes": 61430648,
+  "versionCode": 75,
+  "versionName": "8.4",
+  "apkUrl": "https://github.com/justinsung10192-cmyk/transport-similator/releases/download/v75/KaohsiungSim-universal-v75.apk",
+  "notes": "v75 公車內部精緻化：駕駛艙動態連動（方向盤/速度表指針/警示燈）、座椅與車體內殼精做、扶手吊環系統、輪椅區與路線圖條、車內門扇同步滑動、駕駛區與刷卡機立柱",
+  "publishedAt": "2026-12-15T13:22:16.638912+00:00",
+  "apkSha256": "3a297760e283ce95666cf166542161ec7864560e9b1e5baa5336e72fb3aee487",
+  "apkSizeBytes": 61459320,
   "apkVariants": [
     {
       "id": "slim",
       "minClientVersionCode": 68,
-      "apkUrl": "https://github.com/justinsung10192-cmyk/transport-similator/releases/download/v74/KaohsiungSim-slim-v74.apk",
-      "apkSha256": "6563dba4e1219ea3a5bc5d54aca99c5d6e2f5a30badbb941e577cafe99da6f50",
-      "apkSizeBytes": 32176540
+      "apkUrl": "https://github.com/justinsung10192-cmyk/transport-similator/releases/download/v75/KaohsiungSim-slim-v75.apk",
+      "apkSha256": "9534412e1b1e4e5ac0e97aa44766afea6e23539645756942b731b8660d7815d5",
+      "apkSizeBytes": 32188828
     }
   ],
   "dataPacks": [

@@ -23,6 +23,11 @@ namespace KaohsiungSim.Vehicles
             internal Renderer headGlowL, headGlowR; // v32 車燈光暈
             internal Transform wiperL, wiperR;      // v32 車內雨刷
             float wiperPhase;
+            // v75 駕駛艙動態件：方向盤隨轉向、速度表指針、儀表警示燈
+            internal Transform steeringWheel;
+            internal Transform speedNeedle;
+            internal Renderer lampSignalL, lampSignalR, lampHead, lampDoor;
+            internal Transform interiorDoor; // v75 車內門扇（駕駛視角）
             internal Transform ramp;
             internal float rampTimer = -1f;
             internal TextMesh ledText;
@@ -47,6 +52,26 @@ namespace KaohsiungSim.Vehicles
                     signalR.enabled = blink && (hazard || turnSignal > 0);
                 if (headGlowL != null) headGlowL.enabled = headlights;
                 if (headGlowR != null) headGlowR.enabled = headlights;
+                // v75 方向盤隨前輪轉向（轉向比約 8:1 近似市區公車，
+                // 右轉 steerDeg>0 → 駕駛視角順時針，故 Z 角取負）。
+                // 舊版方向盤靜止，轉彎時駕駛艙與車輛動態不一致。
+                if (steeringWheel != null)
+                    steeringWheel.localRotation = Quaternion.Euler(68f, 0f, 0f)
+                        * Quaternion.Euler(0f, 0f, -steerDeg * 8f);
+                // v75 速度表指針：0–100 km/h 對應 +120°→−120° 掃掠
+                if (speedNeedle != null)
+                {
+                    float kmh = Mathf.Clamp(Mathf.Abs(speedMps) * 3.6f, 0f, 100f);
+                    speedNeedle.localRotation =
+                        Quaternion.Euler(0f, 0f, 120f - kmh * 2.4f);
+                }
+                // v75 儀表警示燈與車外燈具同步（方向/雙黃閃爍、大燈、開門）
+                if (lampSignalL != null)
+                    lampSignalL.enabled = blink && (hazard || turnSignal < 0);
+                if (lampSignalR != null)
+                    lampSignalR.enabled = blink && (hazard || turnSignal > 0);
+                if (lampHead != null) lampHead.enabled = headlights;
+                if (lampDoor != null) lampDoor.enabled = doorAmount > 0.05f;
                 // v32 雨刷：車內擋風玻璃下緣雙刷同步擺動（約 1.1 秒一週期）
                 if (wipers) wiperPhase += dt * 5.7f;
                 float wiperAngle = wipers
@@ -65,6 +90,11 @@ namespace KaohsiungSim.Vehicles
                 if (DoorPanel != null)
                     DoorPanel.localPosition = new Vector3(
                         1.26f, 1.25f, 3.4f - doorAmount * 1.05f);
+                // v75 車內門扇與車外門同步滑動（駕駛視角車殼隱藏時
+                // 門口不再是無門空洞）
+                if (interiorDoor != null)
+                    interiorDoor.localPosition = new Vector3(
+                        1.23f, 1.62f, 3.4f - doorAmount * 1.05f);
                 // v13 輪椅斜坡板動畫：放下(1.2s)→停留→收起，總約 6s
                 if (ramp != null && rampTimer >= 0f)
                 {
@@ -133,6 +163,45 @@ namespace KaohsiungSim.Vehicles
         {
             var c = go.GetComponent<Collider>();
             if (c != null) Object.Destroy(c);
+        }
+
+        // v75 圓柱件（扶手立柱/橫桿/錶面）：Unity Cylinder 高 2、半徑 0.5
+        static GameObject Cyl(Transform parent, string name, Vector3 pos,
+            float radius, float height, Color color, Vector3 euler = default)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            go.name = name;
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = pos;
+            go.transform.localScale = new Vector3(radius * 2f, height * 0.5f, radius * 2f);
+            go.transform.localRotation = Quaternion.Euler(euler);
+            DestroyCollider(go);
+            go.GetComponent<MeshRenderer>().sharedMaterial = SimMaterials.Get(color);
+            return go;
+        }
+
+        // v75 車內標示文字（博愛座/下車鈴等），朝向由呼叫端給定
+        static void Label(Transform parent, string name, string text,
+            Vector3 pos, Vector3 euler, float charSize, Color color)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = pos;
+            go.transform.localRotation = Quaternion.Euler(euler);
+            var tm = go.AddComponent<TextMesh>();
+            tm.text = text;
+            tm.font = SimMaterials.UiFont;
+            tm.fontSize = 64;
+            tm.characterSize = charSize;
+            tm.anchor = TextAnchor.MiddleCenter;
+            tm.alignment = TextAlignment.Center;
+            tm.color = color;
+            var r = go.GetComponent<MeshRenderer>();
+            if (r != null && tm.font != null)
+                r.sharedMaterial = SimMaterials.TextMaterial;
+            if (r != null)
+                r.shadowCastingMode =
+                    UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
         public static BusModel BuildBus(Transform root, string routeLabel)
@@ -353,6 +422,7 @@ namespace KaohsiungSim.Vehicles
             wheelGo.transform.SetParent(interior.transform, false);
             wheelGo.transform.localPosition = new Vector3(-0.72f, 1.20f, 4.92f);
             wheelGo.transform.localRotation = Quaternion.Euler(68f, 0f, 0f);
+            model.steeringWheel = wheelGo.transform; // v75 隨轉向轉動
             const int rimSegs = 20;
             const float rimR = 0.21f;
             for (int i = 0; i < rimSegs; i++)
@@ -422,17 +492,42 @@ namespace KaohsiungSim.Vehicles
                 new Vector3(2.35f, 0.08f, 10.6f), new Color(0.30f, 0.32f, 0.34f));
             Box(interior.transform, "Ceiling", new Vector3(0f, 2.82f, -1.2f),
                 new Vector3(2.35f, 0.08f, 8.2f), new Color(0.88f, 0.88f, 0.86f));
+            // v75 座椅精做：舊版為 0.85m 實心方塊（無椅墊/椅背/腳座
+            // 分層，環顧時讀感為貨箱）。改雙人座結構：椅墊+微傾椅背+
+            // 頭枕墊+中央分縫+靠走道扶手+椅背頂拉桿+側底座。
+            // 尺寸對齊低地板市區公車近似：座高 0.45m（地板 0.76→墊面
+            // 約 1.08）、雙人寬 0.86m、排距 1.35m（既有格局不變）。
             for (int row = 0; row < 6; row++)
             {
                 float z = 2.6f - row * 1.35f;
                 Color seat = row == 0 ? new Color(0.25f, 0.45f, 0.85f) // 博愛座藍
                                       : new Color(0.32f, 0.52f, 0.42f);
-                Box(interior.transform, "SeatL" + row, new Vector3(-0.78f, 1.12f, z),
-                    new Vector3(0.85f, 0.85f, 0.55f), seat);
+                BuildSeatPair(interior.transform, "SeatL" + row, -0.78f, z, seat);
                 if (row > 0)
-                    Box(interior.transform, "SeatR" + row, new Vector3(0.78f, 1.12f, z),
-                        new Vector3(0.85f, 0.85f, 0.55f), seat);
+                    BuildSeatPair(interior.transform, "SeatR" + row, 0.78f, z, seat);
             }
+            // v75 後排長椅（車尾五人座近似，舊版車尾完全空缺）
+            {
+                Color seat = new Color(0.32f, 0.52f, 0.42f);
+                Box(interior.transform, "RearBenchCushion",
+                    new Vector3(0f, 1.02f, -4.88f),
+                    new Vector3(2.30f, 0.13f, 0.48f), seat);
+                GameObject benchBack = Box(interior.transform, "RearBenchBack",
+                    new Vector3(0f, 1.38f, -5.16f),
+                    new Vector3(2.30f, 0.72f, 0.13f), seat);
+                benchBack.transform.localRotation = Quaternion.Euler(-8f, 0f, 0f);
+                Box(interior.transform, "RearBenchBase",
+                    new Vector3(0f, 0.86f, -4.95f),
+                    new Vector3(2.20f, 0.20f, 0.42f),
+                    new Color(0.28f, 0.29f, 0.31f));
+                for (int i = 0; i < 4; i++)
+                    Box(interior.transform, "RearBenchSeam" + i,
+                        new Vector3(-0.69f + i * 0.46f, 1.38f, -5.08f),
+                        new Vector3(0.025f, 0.66f, 0.02f),
+                        new Color(0.20f, 0.34f, 0.27f));
+            }
+            // v75 車內其餘精做（側壁/窗框/扶手/吊環/駕駛區/車門區）
+            BuildBusInteriorDetail(model, interior.transform, trim);
             // v13 輪椅斜坡板（右前門下方，動畫由 UpdateVisual 驅動）
             GameObject ramp = Box(root, "WheelchairRamp",
                 new Vector3(1.30f, 0.72f, 3.4f), new Vector3(1.7f, 0.06f, 1.0f),
@@ -464,6 +559,366 @@ namespace KaohsiungSim.Vehicles
                     model.exterior.Add(r);
             interior.SetActive(false);
             return model;
+        }
+
+        // v75 雙人座（椅墊/椅背/頭枕/扶手/拉桿/底座），中心 x、排中心 z
+        static void BuildSeatPair(Transform parent, string name,
+            float x, float z, Color seat)
+        {
+            var dark = new Color(seat.r * 0.62f, seat.g * 0.62f, seat.b * 0.62f);
+            var steel = new Color(0.72f, 0.74f, 0.76f);
+            Box(parent, name + "Cushion", new Vector3(x, 1.02f, z),
+                new Vector3(0.86f, 0.13f, 0.48f), seat);
+            GameObject back = Box(parent, name + "Back",
+                new Vector3(x, 1.40f, z - 0.30f),
+                new Vector3(0.86f, 0.78f, 0.13f), seat);
+            back.transform.localRotation = Quaternion.Euler(-8f, 0f, 0f);
+            GameObject head = Box(parent, name + "Headrest",
+                new Vector3(x, 1.71f, z - 0.35f),
+                new Vector3(0.78f, 0.18f, 0.10f), dark);
+            head.transform.localRotation = Quaternion.Euler(-8f, 0f, 0f);
+            // 雙人分縫（椅背與椅墊）
+            Box(parent, name + "Seam", new Vector3(x, 1.40f, z - 0.225f),
+                new Vector3(0.025f, 0.68f, 0.02f), dark);
+            Box(parent, name + "CushionSeam", new Vector3(x, 1.09f, z),
+                new Vector3(0.025f, 0.02f, 0.42f), dark);
+            // 側底座（懸臂式近似，地板淨空好清潔的低地板公車常見）
+            foreach (float sx in new[] { -0.36f, 0.36f })
+                Box(parent, name + "Pedestal", new Vector3(x + sx, 0.88f, z),
+                    new Vector3(0.06f, 0.26f, 0.40f),
+                    new Color(0.28f, 0.29f, 0.31f));
+            // 靠走道扶手
+            float aisle = x < 0f ? 1f : -1f;
+            Box(parent, name + "Armrest",
+                new Vector3(x + aisle * 0.41f, 1.29f, z + 0.02f),
+                new Vector3(0.06f, 0.05f, 0.42f),
+                new Color(0.22f, 0.22f, 0.24f));
+            Box(parent, name + "ArmPost",
+                new Vector3(x + aisle * 0.41f, 1.16f, z - 0.14f),
+                new Vector3(0.04f, 0.22f, 0.04f), steel);
+            // 椅背頂拉桿（站立乘客扶握）
+            Cyl(parent, name + "GrabBar", new Vector3(x, 1.84f, z - 0.39f),
+                0.018f, 0.70f, steel, new Vector3(0f, 0f, 90f));
+            foreach (float sx in new[] { -0.30f, 0.30f })
+                Box(parent, name + "GrabPost",
+                    new Vector3(x + sx, 1.79f, z - 0.38f),
+                    new Vector3(0.035f, 0.10f, 0.035f), steel);
+        }
+
+        // v75 公車車內精做：側壁/窗框/天花/扶手吊環/駕駛區/車門區。
+        // 舊版環顧左右只有地板+座椅方塊浮在空中（無側壁窗框，v74
+        // interior 截圖證據），與「專業交通模擬」定位不符。
+        // 全部程序近似尺寸，非特定車型實測；駕駛前方視野淨空原則不變
+        // （新增件皆在眼位周邊/下方/後方，不侵入路況視野中央）。
+        static void BuildBusInteriorDetail(BusModel model, Transform interior,
+            Color trim)
+        {
+            var wall = new Color(0.82f, 0.83f, 0.82f);      // 內飾板淺灰
+            var wallLow = new Color(0.62f, 0.65f, 0.66f);   // 下側板耐磨灰
+            var rail = new Color(0.92f, 0.72f, 0.18f);       // 扶手黃（台灣公車常見）
+            var steel = new Color(0.72f, 0.74f, 0.76f);
+            var dark = new Color(0.16f, 0.17f, 0.19f);
+
+            // ---- 側壁與窗框（窗洞透視車外，駕駛視角車殼已隱藏）----
+            // 左側整段；右側避開前車門開口（z 2.82–3.98）
+            Box(interior, "WallLowL", new Vector3(-1.22f, 1.17f, -0.1f),
+                new Vector3(0.05f, 0.82f, 10.4f), wallLow);
+            Box(interior, "WallLowR1", new Vector3(1.22f, 1.17f, -1.25f),
+                new Vector3(0.05f, 0.82f, 8.1f), wallLow);
+            Box(interior, "WallLowR2", new Vector3(1.22f, 1.17f, 4.65f),
+                new Vector3(0.05f, 0.82f, 1.3f), wallLow);
+            foreach (float sx in new[] { -1.22f, 1.22f })
+            {
+                Box(interior, "Sill", new Vector3(sx, 1.60f, -0.1f),
+                    new Vector3(0.07f, 0.06f, 10.4f), wall);
+                Box(interior, "TopRail", new Vector3(sx, 2.68f, -0.1f),
+                    new Vector3(0.07f, 0.08f, 10.4f), wall);
+                // 窗柱與車外窗柱同位置（z=-4.2+i*1.45），右側跳過車門格
+                for (int i = 0; i < 7; i++)
+                {
+                    float z = -4.2f + i * 1.45f;
+                    if (sx > 0f && z > 2.8f && z < 4.0f) continue;
+                    Box(interior, "WinPillar", new Vector3(sx, 2.15f, z),
+                        new Vector3(0.06f, 1.02f, 0.10f), wall);
+                }
+            }
+            // 車尾內牆（後窗開口保留）
+            Box(interior, "RearWallLow", new Vector3(0f, 1.17f, -5.32f),
+                new Vector3(2.40f, 0.82f, 0.05f), wallLow);
+            foreach (float sx in new[] { -1.02f, 1.02f })
+                Box(interior, "RearWallSide", new Vector3(sx, 2.15f, -5.32f),
+                    new Vector3(0.36f, 1.02f, 0.05f), wall);
+            Box(interior, "RearWallTop", new Vector3(0f, 2.72f, -5.32f),
+                new Vector3(2.40f, 0.20f, 0.05f), wall);
+
+            // ---- 天花：前段補齊、燈條、冷氣出風口 ----
+            Box(interior, "CeilingFront", new Vector3(0f, 2.82f, 4.12f),
+                new Vector3(2.35f, 0.08f, 2.45f),
+                new Color(0.88f, 0.88f, 0.86f));
+            foreach (float sx in new[] { -0.55f, 0.55f })
+                Box(interior, "CeilLight", new Vector3(sx, 2.77f, -1.2f),
+                    new Vector3(0.22f, 0.03f, 7.6f),
+                    new Color(0.98f, 0.97f, 0.90f));
+            Box(interior, "AcVentStrip", new Vector3(0f, 2.77f, -1.2f),
+                new Vector3(0.50f, 0.03f, 7.6f),
+                new Color(0.78f, 0.79f, 0.78f));
+            for (int i = 0; i < 9; i++)
+                Box(interior, "AcVentSlot" + i,
+                    new Vector3(0f, 2.75f, -4.6f + i * 0.85f),
+                    new Vector3(0.42f, 0.015f, 0.10f),
+                    new Color(0.45f, 0.47f, 0.48f));
+
+            // ---- 扶手系統：縱向橫桿+立柱+吊環+下車鈴 ----
+            foreach (float sx in new[] { -0.42f, 0.42f })
+            {
+                Cyl(interior, "HandRail", new Vector3(sx, 2.52f, -1.1f),
+                    0.022f, 7.4f, rail, new Vector3(90f, 0f, 0f));
+                for (int i = 0; i < 4; i++)
+                    Cyl(interior, "RailDrop",
+                        new Vector3(sx, 2.65f, 2.0f - i * 2.1f),
+                        0.016f, 0.26f, steel);
+            }
+            foreach (float sx in new[] { -0.34f, 0.34f })
+                foreach (float z in new[] { 1.92f, 0.57f, -0.78f, -2.13f, -3.48f })
+                {
+                    Cyl(interior, "Stanchion", new Vector3(sx, 1.64f, z),
+                        0.021f, 1.76f, rail);
+                    // 下車鈴（紅色按鈕面朝走道）
+                    Box(interior, "StopButton",
+                        new Vector3(sx * 0.88f, 1.45f, z),
+                        new Vector3(0.035f, 0.10f, 0.06f),
+                        new Color(0.85f, 0.15f, 0.12f));
+                }
+            // 吊環（吊帶+握把，兩側交錯）
+            for (int i = 0; i < 7; i++)
+            {
+                foreach (float sx in new[] { -0.42f, 0.42f })
+                {
+                    float z = 2.1f - i * 1.05f + (sx > 0f ? 0.5f : 0f);
+                    Box(interior, "Strap", new Vector3(sx, 2.42f, z),
+                        new Vector3(0.028f, 0.17f, 0.012f), dark);
+                    Box(interior, "StrapGrip", new Vector3(sx, 2.31f, z),
+                        new Vector3(0.17f, 0.032f, 0.032f),
+                        new Color(0.25f, 0.45f, 0.85f));
+                }
+            }
+
+            // ---- 路線圖條（左側窗上）/博愛座標示/廣告板（右側）----
+            Box(interior, "RouteStrip", new Vector3(-1.19f, 2.56f, -1.3f),
+                new Vector3(0.02f, 0.18f, 5.0f),
+                new Color(0.96f, 0.96f, 0.94f));
+            Box(interior, "RouteStripLine", new Vector3(-1.175f, 2.56f, -1.3f),
+                new Vector3(0.012f, 0.025f, 4.7f),
+                new Color(0.92f, 0.55f, 0.18f));
+            for (int i = 0; i < 9; i++)
+                Box(interior, "RouteDot" + i,
+                    new Vector3(-1.17f, 2.56f, -3.45f + i * 0.54f),
+                    new Vector3(0.015f, 0.055f, 0.055f),
+                    new Color(0.20f, 0.35f, 0.70f));
+            Label(interior, "PriorityLabel", "博愛座",
+                new Vector3(-1.17f, 2.56f, 2.6f), new Vector3(0f, -90f, 0f),
+                0.018f, new Color(0.15f, 0.35f, 0.85f));
+            foreach (float z in new[] { -2.6f, -0.8f, 1.0f })
+                Box(interior, "AdPanel", new Vector3(1.19f, 2.56f, z),
+                    new Vector3(0.02f, 0.34f, 1.55f),
+                    new Color(0.90f, 0.92f, 0.95f));
+
+            // ---- 地板：走道止滑帶 ----
+            Box(interior, "AisleStrip", new Vector3(0f, 0.768f, -1.0f),
+                new Vector3(0.62f, 0.012f, 8.6f),
+                new Color(0.22f, 0.23f, 0.25f));
+
+            // ---- 輪椅區（右前，取代原右排第 0 排座椅位置）----
+            Box(interior, "WheelchairPad", new Vector3(0.78f, 0.772f, 2.6f),
+                new Vector3(0.80f, 0.014f, 1.15f),
+                new Color(0.20f, 0.32f, 0.58f));
+            Box(interior, "WheelchairBackPad", new Vector3(1.17f, 1.35f, 2.6f),
+                new Vector3(0.06f, 0.70f, 0.80f),
+                new Color(0.25f, 0.45f, 0.85f));
+            Label(interior, "WheelchairLabel", "輪椅區",
+                new Vector3(1.16f, 2.02f, 2.6f), new Vector3(0f, 90f, 0f),
+                0.016f, new Color(0.15f, 0.35f, 0.85f));
+
+            // ---- 前車門區：門框/踏階/黃色警示邊/抓握立柱 ----
+            foreach (float z in new[] { 2.82f, 3.98f })
+            {
+                Box(interior, "DoorFramePost", new Vector3(1.20f, 1.65f, z),
+                    new Vector3(0.07f, 1.90f, 0.09f), wall);
+                Cyl(interior, "DoorGrabPole", new Vector3(0.98f, 1.55f, z + (z < 3.4f ? 0.06f : -0.06f)),
+                    0.022f, 1.60f, rail);
+            }
+            // 車內門扇：玻璃+下板+中縫+黃色防夾邊，群組滑動
+            var doorLeaf = new GameObject("InteriorDoorLeaf");
+            doorLeaf.transform.SetParent(interior, false);
+            doorLeaf.transform.localPosition = new Vector3(1.23f, 1.62f, 3.4f);
+            Box(doorLeaf.transform, "DoorGlass", new Vector3(0f, 0.42f, 0f),
+                new Vector3(0.04f, 1.05f, 1.08f),
+                new Color(0.35f, 0.48f, 0.55f));
+            Box(doorLeaf.transform, "DoorLower", new Vector3(0f, -0.55f, 0f),
+                new Vector3(0.04f, 0.85f, 1.08f), wallLow);
+            Box(doorLeaf.transform, "DoorSeam", new Vector3(-0.025f, 0f, 0f),
+                new Vector3(0.015f, 1.90f, 0.035f), dark);
+            foreach (float ez in new[] { -0.52f, 0.52f })
+                Box(doorLeaf.transform, "DoorEdge", new Vector3(-0.025f, 0f, ez),
+                    new Vector3(0.015f, 1.90f, 0.04f),
+                    new Color(0.95f, 0.80f, 0.15f));
+            model.interiorDoor = doorLeaf.transform;
+            Box(interior, "DoorHeader", new Vector3(1.20f, 2.62f, 3.4f),
+                new Vector3(0.07f, 0.16f, 1.25f), wall);
+            Box(interior, "DoorStep1", new Vector3(1.02f, 0.52f, 3.4f),
+                new Vector3(0.42f, 0.06f, 1.05f),
+                new Color(0.35f, 0.36f, 0.38f));
+            Box(interior, "DoorStep2", new Vector3(1.14f, 0.28f, 3.4f),
+                new Vector3(0.30f, 0.06f, 1.05f),
+                new Color(0.35f, 0.36f, 0.38f));
+            foreach (float y in new[] { 0.56f, 0.32f })
+                Box(interior, "DoorStepEdge", new Vector3(1.24f, y, 3.4f),
+                    new Vector3(0.05f, 0.025f, 1.05f),
+                    new Color(0.95f, 0.80f, 0.15f));
+
+            // ---- 刷卡機立柱與感應區（舊版機身浮空）----
+            Cyl(interior, "FarePole", new Vector3(0.95f, 0.98f, 4.55f),
+                0.026f, 0.44f, steel);
+            Cyl(interior, "FareTarget", new Vector3(0.95f, 1.36f, 4.43f),
+                0.095f, 0.02f, new Color(0.98f, 0.80f, 0.20f),
+                new Vector3(90f, 0f, 0f));
+            Cyl(interior, "FareTargetCore", new Vector3(0.95f, 1.36f, 4.42f),
+                0.062f, 0.02f, dark, new Vector3(90f, 0f, 0f));
+            Label(interior, "FareLabel", "刷卡",
+                new Vector3(0.95f, 1.20f, 4.42f), Vector3.zero,
+                0.014f, new Color(0.95f, 0.95f, 0.95f));
+
+            // ---- 駕駛區：駕駛座/隔屏/踏板/排檔/駐車煞車 ----
+            var driverSeat = new Color(0.23f, 0.28f, 0.38f);
+            Box(interior, "DriverCushion", new Vector3(-0.72f, 1.04f, 3.42f),
+                new Vector3(0.55f, 0.14f, 0.52f), driverSeat);
+            GameObject dBack = Box(interior, "DriverBack",
+                new Vector3(-0.72f, 1.48f, 3.14f),
+                new Vector3(0.55f, 0.85f, 0.14f), driverSeat);
+            dBack.transform.localRotation = Quaternion.Euler(-10f, 0f, 0f);
+            Box(interior, "DriverHeadrest", new Vector3(-0.72f, 2.02f, 3.05f),
+                new Vector3(0.30f, 0.20f, 0.12f), driverSeat);
+            Box(interior, "DriverPedestal", new Vector3(-0.72f, 0.86f, 3.42f),
+                new Vector3(0.40f, 0.24f, 0.40f), dark);
+            Box(interior, "DriverArmrest", new Vector3(-0.40f, 1.29f, 3.42f),
+                new Vector3(0.07f, 0.05f, 0.45f), dark);
+            // 駕駛隔屏（下板+上玻璃近似，環顧後方時可見）
+            Box(interior, "PartitionLow", new Vector3(-0.74f, 1.12f, 2.98f),
+                new Vector3(0.88f, 0.72f, 0.04f), wallLow);
+            Box(interior, "PartitionGlass", new Vector3(-0.74f, 2.05f, 2.98f),
+                new Vector3(0.88f, 1.05f, 0.03f),
+                new Color(0.62f, 0.74f, 0.80f));
+            foreach (float sx in new[] { -1.18f, -0.30f })
+                Box(interior, "PartitionPost", new Vector3(sx, 1.72f, 2.98f),
+                    new Vector3(0.05f, 1.92f, 0.05f), trim);
+            // 踏板（油門窄/煞車寬，傾斜貼地板前緣）
+            GameObject accel = Box(interior, "AccelPedal",
+                new Vector3(-0.56f, 0.85f, 5.02f),
+                new Vector3(0.09f, 0.24f, 0.03f), dark);
+            accel.transform.localRotation = Quaternion.Euler(-35f, 0f, 0f);
+            GameObject brake = Box(interior, "BrakePedal",
+                new Vector3(-0.84f, 0.85f, 5.02f),
+                new Vector3(0.15f, 0.22f, 0.03f), dark);
+            brake.transform.localRotation = Quaternion.Euler(-35f, 0f, 0f);
+            // 排檔座與檔桿（自排近似）、駐車煞車拉桿
+            Box(interior, "GearConsole", new Vector3(-0.26f, 0.94f, 4.52f),
+                new Vector3(0.22f, 0.36f, 0.58f), trim);
+            Cyl(interior, "GearLever", new Vector3(-0.26f, 1.20f, 4.60f),
+                0.016f, 0.20f, steel, new Vector3(18f, 0f, 0f));
+            Box(interior, "GearKnob", new Vector3(-0.26f, 1.31f, 4.63f),
+                new Vector3(0.07f, 0.06f, 0.10f), dark);
+            Cyl(interior, "ParkBrake", new Vector3(-1.10f, 1.02f, 3.85f),
+                0.018f, 0.34f, dark, new Vector3(55f, 0f, 0f));
+
+            // ---- 儀表：錶罩/雙錶/指針/警示燈/開關面板/車機螢幕 ----
+            Box(interior, "ClusterHood", new Vector3(-0.72f, 1.31f, 5.14f),
+                new Vector3(0.58f, 0.05f, 0.24f), trim);
+            foreach (float gx in new[] { -0.86f, -0.58f })
+            {
+                Cyl(interior, "GaugeRim", new Vector3(gx, 1.14f, 5.085f),
+                    0.075f, 0.02f, steel, new Vector3(90f, 0f, 0f));
+                Cyl(interior, "GaugeFace", new Vector3(gx, 1.14f, 5.075f),
+                    0.066f, 0.02f, new Color(0.07f, 0.09f, 0.12f),
+                    new Vector3(90f, 0f, 0f));
+            }
+            // 速度表刻度（0/25/50/75/100 對應 +120°…−120°）
+            for (int i = 0; i < 5; i++)
+            {
+                float a = (120f - i * 60f) * Mathf.Deg2Rad;
+                Box(interior, "GaugeTick" + i,
+                    new Vector3(-0.86f - Mathf.Sin(a) * 0.052f,
+                                1.14f + Mathf.Cos(a) * 0.052f, 5.062f),
+                    new Vector3(0.008f, 0.018f, 0.006f),
+                    new Color(0.92f, 0.93f, 0.95f));
+            }
+            var needlePivot = new GameObject("SpeedNeedle");
+            needlePivot.transform.SetParent(interior, false);
+            needlePivot.transform.localPosition =
+                new Vector3(-0.86f, 1.14f, 5.060f);
+            needlePivot.transform.localRotation =
+                Quaternion.Euler(0f, 0f, 120f);
+            Box(needlePivot.transform, "Needle", new Vector3(0f, 0.030f, 0f),
+                new Vector3(0.009f, 0.062f, 0.006f),
+                new Color(0.95f, 0.25f, 0.15f));
+            model.speedNeedle = needlePivot.transform;
+            // 轉速表靜態指針（怠速位置近似，無引擎轉速模型誠實標註）
+            GameObject tachNeedle = Box(interior, "TachNeedle",
+                new Vector3(-0.595f, 1.165f, 5.062f),
+                new Vector3(0.009f, 0.058f, 0.006f),
+                new Color(0.95f, 0.25f, 0.15f));
+            tachNeedle.transform.localRotation = Quaternion.Euler(0f, 0f, 55f);
+            // 警示燈列：左方向/右方向/大燈/開門（UpdateVisual 驅動）
+            var lampDefs = new[]
+            {
+                new { x = -0.90f, c = new Color(0.20f, 0.90f, 0.30f) },
+                new { x = -0.78f, c = new Color(0.20f, 0.90f, 0.30f) },
+                new { x = -0.66f, c = new Color(0.25f, 0.55f, 0.98f) },
+                new { x = -0.54f, c = new Color(0.95f, 0.20f, 0.15f) },
+            };
+            var lampRenderers = new Renderer[4];
+            for (int i = 0; i < 4; i++)
+            {
+                GameObject lamp = Box(interior, "DashLamp" + i,
+                    new Vector3(lampDefs[i].x, 1.01f, 5.06f),
+                    new Vector3(0.075f, 0.038f, 0.02f), lampDefs[i].c);
+                lampRenderers[i] = lamp.GetComponent<MeshRenderer>();
+                lampRenderers[i].enabled = false;
+            }
+            model.lampSignalL = lampRenderers[0];
+            model.lampSignalR = lampRenderers[1];
+            model.lampHead = lampRenderers[2];
+            model.lampDoor = lampRenderers[3];
+            // 開關面板（車門/燈光/雨刷等按鈕近似，靜態）
+            GameObject panel = Box(interior, "SwitchPanel",
+                new Vector3(-0.16f, 1.06f, 5.08f),
+                new Vector3(0.36f, 0.24f, 0.05f), trim);
+            panel.transform.localRotation = Quaternion.Euler(-15f, 0f, 0f);
+            var btnColors = new[]
+            {
+                new Color(0.20f, 0.75f, 0.35f), new Color(0.95f, 0.75f, 0.20f),
+                new Color(0.30f, 0.55f, 0.95f), new Color(0.90f, 0.30f, 0.25f),
+            };
+            for (int r = 0; r < 2; r++)
+                for (int cIdx = 0; cIdx < 4; cIdx++)
+                    Box(interior, "SwitchBtn",
+                        new Vector3(-0.285f + cIdx * 0.085f,
+                                    1.11f - r * 0.10f, 5.045f - r * 0.026f),
+                        new Vector3(0.055f, 0.055f, 0.02f),
+                        btnColors[(r * 4 + cIdx) % 4]);
+            // 駕駛車機螢幕（調度/站名顯示近似，靜態畫面）
+            Box(interior, "FleetScreenFrame", new Vector3(0.24f, 1.26f, 5.14f),
+                new Vector3(0.30f, 0.20f, 0.04f), dark);
+            Box(interior, "FleetScreen", new Vector3(0.24f, 1.26f, 5.11f),
+                new Vector3(0.26f, 0.16f, 0.02f),
+                new Color(0.12f, 0.38f, 0.48f));
+            // 方向機柱與遮陽板（眼位上方，不入路況視野中央）
+            Cyl(interior, "SteeringColumn", new Vector3(-0.72f, 1.15f, 5.03f),
+                0.030f, 0.30f, trim, new Vector3(75f, 0f, 0f));
+            GameObject visor = Box(interior, "SunVisor",
+                new Vector3(-0.72f, 2.62f, 5.04f),
+                new Vector3(0.62f, 0.02f, 0.30f),
+                new Color(0.78f, 0.79f, 0.77f));
+            visor.transform.localRotation = Quaternion.Euler(18f, 0f, 0f);
         }
 
         public static MetroModel BuildMetro(Transform root)

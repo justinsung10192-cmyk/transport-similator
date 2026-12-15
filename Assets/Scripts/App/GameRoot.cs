@@ -242,6 +242,14 @@ namespace KaohsiungSim.App
                       + " mode=" + cameraRig.CurrentMode);
             System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "interior.ready"), "1");
             yield return new WaitForSeconds(2f);
+            // v75 cabin 截圖：回頭看客室（座椅/扶手/吊環/車門區/刷卡機），
+            // 驗證公車內部精做；yaw 上限 130° 取 128° 看右後方客室。
+            cameraRig.SetLookForTest(128f, -6f);
+            yield return new WaitForSeconds(1f);
+            Debug.Log("[SelfTest] cabin look yaw=" + cameraRig.LookYaw
+                      + " mode=" + cameraRig.CurrentMode);
+            System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "cabin.ready"), "1");
+            yield return new WaitForSeconds(2f);
             // 紅線自測：切換捷運（小港地下站出發）、觸發真人廣播載入
             StartRoute("mrt_red", "south_to_north");
             yield return new WaitForSeconds(4f);
