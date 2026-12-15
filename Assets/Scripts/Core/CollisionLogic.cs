@@ -138,6 +138,41 @@ namespace KaohsiungSim.Core
             return true;
         }
 
+        /// <summary>
+        /// 圓對線段膠囊（v76 中央分隔島：線段為島中心線、
+        /// capsuleR 為緣石半寬）重疊測試。(nx,nz) 為把圓推出
+        /// 膠囊的單位法線，depth 為穿透深度。圓心恰在中心線上
+        /// 時沿線段左法線推出（確定性，避免零向量）。
+        /// </summary>
+        public static bool TryCircleSegmentOverlap(float cx, float cz, float r,
+            float ax, float az, float bx, float bz, float capsuleR,
+            out float nx, out float nz, out float depth)
+        {
+            nx = 0f; nz = 0f; depth = 0f;
+            float abx = bx - ax, abz = bz - az;
+            float lenSq = abx * abx + abz * abz;
+            float t = lenSq > 1e-8f
+                ? Clamp(((cx - ax) * abx + (cz - az) * abz) / lenSq, 0f, 1f)
+                : 0f;
+            float px = ax + abx * t, pz = az + abz * t;
+            float dx = cx - px, dz = cz - pz;
+            float distSq = dx * dx + dz * dz;
+            float reach = r + capsuleR;
+            if (distSq >= reach * reach) return false;
+            if (distSq > 1e-8f)
+            {
+                float dist = (float)Math.Sqrt(distSq);
+                nx = dx / dist; nz = dz / dist;
+                depth = reach - dist;
+                return true;
+            }
+            float len = (float)Math.Sqrt(lenSq);
+            if (len > 1e-4f) { nx = -abz / len; nz = abx / len; }
+            else { nx = 1f; nz = 0f; }
+            depth = reach;
+            return true;
+        }
+
         /// <summary>法線方向相對接近速度（m/s，正值=正在接近）。</summary>
         public static float ClosingSpeed(
             float avx, float avz, float bvx, float bvz, float nx, float nz)

@@ -23,6 +23,8 @@ namespace KaohsiungSim.MapStreaming
             public GameObject Root;
             public List<Mesh> Meshes = new List<Mesh>();
             public List<Bounds> BuildingBounds = new List<Bounds>();
+            // v76 分隔島碰撞段（ax,az,bx,bz），與視覺同源退縮折線
+            public List<Vector4> MedianSegments = new List<Vector4>();
             public int SkippedBuildings;
             public int RoadShiftedBuildings;
             public int SignCount;
@@ -193,7 +195,7 @@ namespace KaohsiungSim.MapStreaming
             {
                 switch (f.Category)
                 {
-                    case "road": BuildRoad(f, roads, GetBucket, budget); break;
+                    case "road": BuildRoad(f, roads, GetBucket, budget, built); break;
                     case "building": BuildBuilding(f, vehicleRoads, GetBucket, built, budget); break;
                     case "green":
                         foreach (List<Vector2> ring in f.PolygonRings())
@@ -267,7 +269,8 @@ namespace KaohsiungSim.MapStreaming
 
         static void BuildRoad(TileFeature f,
             List<KeyValuePair<List<Vector2>, float>> roads,
-            System.Func<string, Color, bool, float, Bucket> getBucket, TileBudget budget)
+            System.Func<string, Color, bool, float, Bucket> getBucket, TileBudget budget,
+            BuiltTile built)
         {
             if (f.Points == null || f.Points.Count < 2) return;
             string highway = f.Tag("highway") ?? "";
@@ -348,6 +351,13 @@ namespace KaohsiungSim.MapStreaming
                             .AddRibbon(trimmed, sec.MedianHalfWidth * 2f, y + 0.16f);
                         getBucket("median_planting", SimPalette.MedianPlanting, false, 0.15f).Builder
                             .AddRibbon(trimmed, sec.MedianHalfWidth * 2f - 0.6f, y + 0.21f);
+                        // v76 碰撞段與視覺同源（同一退縮折線），
+                        // 上限防異常 tile 段數爆增（主幹道段本就稀少）
+                        for (int i = 0; i + 1 < trimmed.Count
+                             && built.MedianSegments.Count < 512; i++)
+                            built.MedianSegments.Add(new Vector4(
+                                trimmed[i].x, trimmed[i].y,
+                                trimmed[i + 1].x, trimmed[i + 1].y));
                     }
                 }
                 if (sec.DoubleYellow)

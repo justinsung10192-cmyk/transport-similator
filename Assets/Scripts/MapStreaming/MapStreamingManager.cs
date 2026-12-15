@@ -229,7 +229,8 @@ namespace KaohsiungSim.MapStreaming
             if (loaded.ContainsKey(coord)) UnloadTile(coord); // 防重複建置洩漏
             TileMeshBuilder.BuiltTile built = TileMeshBuilder.Build(data, transform);
             loaded[coord] = built;
-            CollisionWorld.RegisterTile(coord, built.BuildingBounds);
+            CollisionWorld.RegisterTile(coord, built.BuildingBounds,
+                built.MedianSegments);
             if (built.SignCount > 0 || built.TunnelRibs > 0
                 || built.Trees > 0 || built.Lamps > 0 || built.RoofDetails > 0
                 || built.Crosswalks > 0 || built.Arcades > 0

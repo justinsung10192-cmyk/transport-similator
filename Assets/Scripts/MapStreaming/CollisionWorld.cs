@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using KaohsiungSim.Core;
 using UnityEngine;
 
 namespace KaohsiungSim.MapStreaming
@@ -15,7 +16,15 @@ namespace KaohsiungSim.MapStreaming
         static readonly Dictionary<TileCoord, List<Box>> ByTile =
             new Dictionary<TileCoord, List<Box>>();
 
-        public static void RegisterTile(TileCoord coord, List<Bounds> buildingBounds)
+        // v76 中央分隔島膠囊段（中心線段 + 緣石半寬，Vector4 =
+        // ax,az,bx,bz）。v69 只畫島未給碰撞，公車可開上植栽帶；
+        // 段與視覺同源（TrimPolyline 退縮後折線），路口淨空一致。
+        static readonly Dictionary<TileCoord, List<Vector4>> MediansByTile =
+            new Dictionary<TileCoord, List<Vector4>>();
+        public const float MedianCapsuleHalfWidth = 0.95f; // 緣石帶半寬
+
+        public static void RegisterTile(TileCoord coord, List<Bounds> buildingBounds,
+            List<Vector4> medianSegments = null)
         {
             var boxes = new List<Box>(buildingBounds.Count);
             foreach (Bounds b in buildingBounds)
@@ -27,14 +36,19 @@ namespace KaohsiungSim.MapStreaming
                 });
             }
             ByTile[coord] = boxes;
+            if (medianSegments != null && medianSegments.Count > 0)
+                MediansByTile[coord] = medianSegments;
+            else
+                MediansByTile.Remove(coord);
         }
 
         public static void UnregisterTile(TileCoord coord)
         {
             ByTile.Remove(coord);
+            MediansByTile.Remove(coord);
         }
 
-        public static void Clear() { ByTile.Clear(); }
+        public static void Clear() { ByTile.Clear(); MediansByTile.Clear(); }
 
         // ---- v71 動態碰撞體：NPC 車輛與行人 ----
         // TrafficManager / PedestrianManager 每幀發布快照，
@@ -109,6 +123,21 @@ namespace KaohsiungSim.MapStreaming
                         else if (min == pushBack) pos.z = b.MinZ - radius;
                         else pos.z = b.MaxZ + radius;
                     }
+                }
+                List<Vector4> medians;
+                if (!MediansByTile.TryGetValue(new TileCoord(tx, tz), out medians))
+                    continue;
+                for (int i = 0; i < medians.Count; i++)
+                {
+                    Vector4 s = medians[i];
+                    float nx, nz, depth;
+                    if (!CollisionLogic.TryCircleSegmentOverlap(
+                            pos.x, pos.z, radius, s.x, s.y, s.z, s.w,
+                            MedianCapsuleHalfWidth, out nx, out nz, out depth))
+                        continue;
+                    hit = true;
+                    pos.x += nx * depth;
+                    pos.z += nz * depth;
                 }
             }
             return pos;

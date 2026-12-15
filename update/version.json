@@ -1,17 +1,17 @@
 {
-  "versionCode": 75,
-  "versionName": "8.4",
-  "apkUrl": "https://github.com/justinsung10192-cmyk/transport-similator/releases/download/v75/KaohsiungSim-universal-v75.apk",
-  "notes": "v75 公車內部精緻化：駕駛艙動態連動（方向盤/速度表指針/警示燈）、座椅與車體內殼精做、扶手吊環系統、輪椅區與路線圖條、車內門扇同步滑動、駕駛區與刷卡機立柱",
-  "publishedAt": "2026-12-15T13:22:16.638912+00:00",
-  "apkSha256": "3a297760e283ce95666cf166542161ec7864560e9b1e5baa5336e72fb3aee487",
-  "apkSizeBytes": 61459320,
+  "versionCode": 76,
+  "versionName": "8.5",
+  "apkUrl": "https://github.com/justinsung10192-cmyk/transport-similator/releases/download/v76/KaohsiungSim-universal-v76.apk",
+  "notes": "v76 檢查 v69–v75：全邏輯測試與發布一致性複查通過，補中央分隔島碰撞（v69 只畫島未給碰撞，公車可開上植栽帶；碰撞段與視覺同源退縮折線，路口淨空一致）",
+  "publishedAt": "2026-12-15T13:49:53.236005+00:00",
+  "apkSha256": "83b60e59df3b31e7265afcfdc724e1412b0babcbb1f619070eb2f813a05ba1de",
+  "apkSizeBytes": 61463416,
   "apkVariants": [
     {
       "id": "slim",
       "minClientVersionCode": 68,
-      "apkUrl": "https://github.com/justinsung10192-cmyk/transport-similator/releases/download/v75/KaohsiungSim-slim-v75.apk",
-      "apkSha256": "9534412e1b1e4e5ac0e97aa44766afea6e23539645756942b731b8660d7815d5",
+      "apkUrl": "https://github.com/justinsung10192-cmyk/transport-similator/releases/download/v76/KaohsiungSim-slim-v76.apk",
+      "apkSha256": "cf9a57ae32c97745ceb1b8a80a6f72b465a554e5063c85888279d5d8722638f2",
       "apkSizeBytes": 32188828
     }
   ],
