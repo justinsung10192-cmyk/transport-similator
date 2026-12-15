@@ -66,8 +66,8 @@ namespace KaohsiungSim.UI
         string ledSource = "";
         float ledChangedAt; // v27：LED 換字時刻（先停留顯示開頭再捲動）
         public bool Paused { get; private set; }
-        public bool AnnounceOn = true;
-        public bool ShadowsOn = true;
+        public bool AnnounceOn = PlayerPrefs.GetInt("ksim_setting_voice", 1) == 1;
+        public bool ShadowsOn = PlayerPrefs.GetInt("ksim_setting_shadow", 1) == 1;
         float subtitleTimer;
         Canvas canvas;
 
@@ -415,12 +415,14 @@ namespace KaohsiungSim.UI
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 30f),
                 new Vector2(560f, 100f), ButtonBg, Color.white, 42,
                 () => { AnnounceOn = !AnnounceOn;
+                        PlayerPrefs.SetInt("ksim_setting_voice", AnnounceOn ? 1 : 0); PlayerPrefs.Save();
                         if (announceBtn != null)
                             announceBtn.text = AnnounceOn ? "播報：開" : "播報：關"; });
             UiFactory.TextButton(panel, "ShadowToggle", "陰影：開",
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -100f),
                 new Vector2(560f, 100f), ButtonBg, Color.white, 42,
                 () => { ShadowsOn = !ShadowsOn;
+                        PlayerPrefs.SetInt("ksim_setting_shadow", ShadowsOn ? 1 : 0); PlayerPrefs.Save();
                         QualitySettings.shadows = ShadowsOn
                             ? ShadowQuality.All : ShadowQuality.Disable;
                         if (shadowBtn != null)

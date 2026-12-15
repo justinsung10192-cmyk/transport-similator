@@ -149,6 +149,17 @@ def main(argv=None):
             raise SystemExit(
                 f"現行 version.json 已是 v{existing['versionCode']}，"
                 f"拒絕降級產生 v{args.version_code}")
+    if args.slim_apk:
+        # slim 必須由最終 universal 衍生，否則 variant 客戶端拿到舊程式碼
+        sys.path.insert(0, str(pathlib.Path(__file__).parent))
+        from check_slim_freshness import compare, entry_hashes
+        problems = compare(entry_hashes(args.universal_apk),
+                           entry_hashes(args.slim_apk))
+        if problems:
+            raise SystemExit(
+                "FAIL: slim 不是由這顆 universal 衍生（"
+                + "; ".join(problems[:5])
+                + "），請以 tools/make_slim_apk.sh 從最終 universal 重產 slim")
     try:
         manifest = build_manifest(
             args.version_code, args.version_name, args.notes,

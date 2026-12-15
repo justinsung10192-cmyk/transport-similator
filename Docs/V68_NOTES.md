@@ -56,3 +56,61 @@ v67 修復 50MiB 更新下限，但跳過 v67 的 v65/v66 用戶會直接被
 - v68 打包仍待：bump 68/7.7、雙匯出（universal + arm64-only slim）、
   兩包同上 GitHub Release 後用本工具產生 manifest 再發布。
   未打包、未發布、真機未驗證。
+
+## 13:33 輪次：slim 包產生器（雙包齊備）
+- 新增 `tools/make_slim_apk.sh <universal> <slim-out>`：由雙架構
+  universal 剝除 `lib/x86_64/*` + 舊簽名後 zipalign、同一
+  keystore 重簽，免第二次 Unity 匯出/libil2cpp 重編，保證兩包
+  同版號同程式碼。fail-closed：輸入須雙架構且過 verify、
+  輸出無 x86_64、versionCode/Name 與輸入一致、大小 < 輸入、
+  過 arm64 verify 閘門。
+- 實產 `Builds/Android/KaohsiungSim-slim-v68.apk`：
+  32,111,004B、sha256 fbaa8d18…、versionCode 68/7.7、
+  verify arm64 PASS（universal 61,315,960B ce6da38a… 雙架構 PASS）。
+- `make_version_manifest.py` 雙包 dry-run verify PASS
+  （頂層 universal + apkVariants[slim min=68]），未寫入
+  version.json、未上傳——v68 發布由主對話進行中，避免競態；
+  發布時兩包同上 GitHub Release v68 後以該工具產生 manifest。
+- 負向測試：以 slim 為輸入正確被拒；update_variant_test 與
+  verify_publish_manifest_test 22/22 ALL PASS。
+- 真機未驗證（slim 安裝/更新流程待真機）。
+
+## 13:10 真機安裝 bug 修復 + 主頁精緻化（已打包待 Release）
+- 平板真機 ERROR：`[Update] install launch failed: ArgumentException
+  Object[] cannot be converted to AndroidJavaObject[]`。根因：舊版以
+  反射 Invoke 呼叫 AndroidJavaObject 的 params object[] 方法，
+  IL2CPP binder 型別轉換失敗，安裝 intent 永遠開不起來（下載本身正常）。
+- 修復：啟用 com.unity.modules.androidjni、UI asmdef 引用
+  UnityEngine.AndroidJNIModule，UpdateChecker 改強型別
+  AndroidJavaObject/AndroidJavaClass 直接呼叫，全面移除反射 JNI
+  （全 Scripts 掃描無同類用法）。新增回歸閘門
+  tools/update_installer_static_test.py（禁止反射 JNI 模式），
+  已接進 pack_apk_v68.sh。
+- 主頁精緻化：頂欄標題+版本徽章、路線卡片（83/紅線徽章、站數、
+  備註）、資料包狀態列、底部明確按鈕（玩法說明/設定/檢查更新/
+  使用者條款）；法律面板可捲動，含使用者條款/隱私/免責/
+  資料來源與致謝（OSM ODbL、Meshy CC BY 4.0、Wikimedia）；
+  首次啟動同意流程（ksim_terms_v1，未同意點路線會再跳條款）；
+  設定顯示播報/陰影狀態（PlayerPrefs 保存，HUD 讀取）；
+  檢查更新手動觸發（無新版/失敗都有回報）。
+- 驗證：check_csharp、update_installer_static、update_variant、
+  update_integrity 全 PASS；Android 匯出 Succeeded errors=0；
+  Linux player 主頁截圖親檢（Builds/selftest-v68/menu-v68.png，
+  首次條款面板+卡片+按鈕列正常）；pack 閘門全 PASS。
+- 真機安裝 intent 未驗證（需平板實測更新到 v68 後再更新一次，
+  或手動裝 v68 後驗證下版遊戲內更新）。
+
+## 13:48 輪次：slim 新鮮度閘門（防 variant 出舊程式碼）
+- 發現：主對話修安裝 bug 後重打包 universal（61,320,056B），
+  13:33 產的 slim 已過期——libil2cpp.so/global-metadata 等
+  4 項與現行 universal 不同，若直接發布，slim variant 用戶
+  會拿到沒有安裝修復的舊版。
+- 新增 `tools/check_slim_freshness.py`：slim 全部條目（除
+  x86_64/簽名）必須與 universal 逐位元相同，否則 FAIL。
+  測試 6/6 PASS；對現行兩包實跑正確 FAIL（4 項不同）。
+- 已接進 `make_version_manifest.py` CLI：帶 --slim-apk 時
+  先驗新鮮度，不過就拒絕產生 manifest（fail-closed）；
+  make_version_manifest_test 10/10 PASS 不受影響。
+- 發布 v68 前必做：universal 定版後以 make_slim_apk.sh
+  重產 slim，再產生 manifest。本輪未動建置/發布（主對話
+  重打包進行中），真機未驗證。

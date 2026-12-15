@@ -1,6 +1,5 @@
 using System.Collections;
 using System.IO;
-using System.Linq;
 using KaohsiungSim.Core;
 using UnityEngine;
 using UnityEngine.Networking;
@@ -17,8 +16,8 @@ namespace KaohsiungSim.UI
     /// </summary>
     public class UpdateChecker : MonoBehaviour
     {
-        public const int CurrentVersionCode = 67;
-        public const string CurrentVersionName = "7.6";
+        public const int CurrentVersionCode = 68;
+        public const string CurrentVersionName = "7.7";
         // v63：Cloudflare 穩定端點為主、GitHub raw 備援（任一成功即用）。
         static readonly string[] VersionUrls =
         {
@@ -33,6 +32,7 @@ namespace KaohsiungSim.UI
         string apkSha256;
         long apkSizeBytes;
         bool busy;
+        bool manualCheck;
 
         public void BuildAndCheck()
         {
@@ -60,6 +60,16 @@ namespace KaohsiungSim.UI
             StartCoroutine(Check());
         }
 
+        /// <summary>v68 主頁「檢查更新」手動觸發（無新版也回報）。</summary>
+        public void CheckNow()
+        {
+            if (busy) return;
+            manualCheck = true;
+            bodyLabel.text = "檢查更新中…";
+            panel.SetActive(true);
+            StartCoroutine(Check());
+        }
+
         IEnumerator Check()
         {
             // 自測/離線不打擾：失敗靜默（log 留痕）
@@ -83,7 +93,16 @@ namespace KaohsiungSim.UI
                 }
             }
             {
-                if (root == null) yield break;
+                if (root == null)
+                {
+                    if (manualCheck)
+                    {
+                        manualCheck = false;
+                        bodyLabel.text = "檢查更新失敗，請確認網路後再試。";
+                        panel.SetActive(true);
+                    }
+                    yield break;
+                }
                 int latest = (int)root.GetNumber("versionCode", 0);
                 // v68 分段升級：依本機版號從 apkVariants 挑包
                 // （新版可走瘦身包），挑不到退回頂層過渡包；
@@ -101,6 +120,13 @@ namespace KaohsiungSim.UI
                 string name = root.GetString("versionName", latest.ToString());
                 string notes = root.GetString("notes", "");
                 Debug.Log("[Update] current=" + CurrentVersionCode + " latest=" + latest);
+                if (manualCheck && latest <= CurrentVersionCode)
+                {
+                    manualCheck = false;
+                    bodyLabel.text = "已是最新版本 v" + CurrentVersionName
+                        + "（" + CurrentVersionCode + "）。";
+                    panel.SetActive(true);
+                }
                 if (latest > CurrentVersionCode && !string.IsNullOrEmpty(apkUrl))
                 {
                     bodyLabel.text = "有新版本 v" + name + "（目前 v" + CurrentVersionName + "）\n\n"
@@ -212,77 +238,53 @@ namespace KaohsiungSim.UI
             updateButton.interactable = true;
         }
 
-        // 反射呼叫 AndroidJavaClass/Object：asmdef 無法引用 UnityEngine.AndroidJNIModule，
-        // 故不直接使用型別（編譯期 CS1069），執行期以反射取得。
-        static System.Type JniType(string name)
-        {
-            return System.Type.GetType("UnityEngine." + name + ", UnityEngine.AndroidJNIModule");
-        }
-        static object NewJava(string className, params object[] args)
-        {
-            return System.Activator.CreateInstance(JniType("AndroidJavaObject"),
-                Prepend(className, args));
-        }
-        static object[] Prepend(object first, object[] rest)
-        {
-            var a = new object[rest.Length + 1]; a[0] = first;
-            System.Array.Copy(rest, 0, a, 1, rest.Length); return a;
-        }
-        static object Call(object target, string method, params object[] args)
-        {
-            // AndroidJavaObject.Call<T> 為泛型，以 Call(string, object[]) 非泛型版呼叫
-            var m = target.GetType().GetMethod("Call",
-                new[] { typeof(string), typeof(object[]) });
-            return m.Invoke(target, new object[] { method, args });
-        }
-        static object CallJava(object target, string method, params object[] args)
-        {
-            var m = target.GetType().GetMethods().FirstOrDefault(x => x.Name == "Call"
-                && x.IsGenericMethodDefinition && x.GetParameters().Length == 2);
-            return m.MakeGenericMethod(JniType("AndroidJavaObject"))
-                .Invoke(target, new object[] { method, args });
-        }
-        static T Call<T>(object target, string method, params object[] args)
-        {
-            var m = target.GetType().GetMethod("Call",
-                new[] { typeof(string), typeof(object[]) });
-            // 泛型 Call<T> 與非泛型同簽名，GetMethod 可能取到泛型定義需 MakeGeneric
-            if (m.IsGenericMethodDefinition) m = m.MakeGenericMethod(typeof(T));
-            object r = m.Invoke(target, new object[] { method, args });
-            return r == null ? default(T) : (T)r;
-        }
-
+        // v68 真機修復：舊版以反射 Invoke 呼叫 params object[] 方法，
+        // IL2CPP binder 將 Object[] 誤轉 AndroidJavaObject[] 拋
+        // ArgumentException，安裝 intent 永遠開不起來。改強型別
+        // AndroidJavaObject 直接呼叫（asmdef 引用 AndroidJNIModule），
+        // 不再經反射傳陣列。
         void LaunchInstaller()
         {
 #if UNITY_ANDROID && !UNITY_EDITOR
             try
             {
-                var playerClass = System.Activator.CreateInstance(
-                    JniType("AndroidJavaClass"), "com.unity3d.player.UnityPlayer");
-                var getStatic = playerClass.GetType().GetMethods()
-                    .FirstOrDefault(m => m.Name == "GetStatic" && m.IsGenericMethodDefinition);
-                object activity = getStatic.MakeGenericMethod(JniType("AndroidJavaObject"))
-                    .Invoke(playerClass, new object[] { "currentActivity" });
-                object pm = CallJava(activity, "getPackageManager");
-                bool can = true;
-                try { can = Call<bool>(pm, "canRequestPackageInstalls"); }
-                catch (System.Exception) { can = true; } // API < 26
-                if (!can)
+                using (var playerClass = new AndroidJavaClass(
+                    "com.unity3d.player.UnityPlayer"))
+                using (AndroidJavaObject activity =
+                    playerClass.GetStatic<AndroidJavaObject>("currentActivity"))
                 {
-                    bodyLabel.text = "請先允許本遊戲安裝更新，\n開啟設定後回來再按一次立即更新。";
-                    object uri = StaticUri("package:" + Application.identifier);
-                    object intent = NewJava("android.content.Intent",
-                        "android.settings.MANAGE_UNKNOWN_APP_SOURCES", uri);
-                    Call(activity, "startActivity", intent);
-                    return;
+                    bool can = true;
+                    try
+                    {
+                        using (AndroidJavaObject pm =
+                            activity.Call<AndroidJavaObject>("getPackageManager"))
+                            can = pm.Call<bool>("canRequestPackageInstalls");
+                    }
+                    catch (System.Exception) { can = true; } // API < 26
+                    if (!can)
+                    {
+                        bodyLabel.text = "請先允許本遊戲安裝更新，\n開啟設定後回來再按一次立即更新。";
+                        using (AndroidJavaObject uri =
+                            ParseUri("package:" + Application.identifier))
+                        using (var intent = new AndroidJavaObject(
+                            "android.content.Intent",
+                            "android.settings.MANAGE_UNKNOWN_APP_SOURCES", uri))
+                            activity.Call("startActivity", intent);
+                        return;
+                    }
+                    using (AndroidJavaObject apkUri = ParseUri(
+                        "content://" + Application.identifier
+                        + ".updateprovider/update.apk"))
+                    using (var view = new AndroidJavaObject(
+                        "android.content.Intent", "android.intent.action.VIEW"))
+                    {
+                        view.Call<AndroidJavaObject>("setDataAndType", apkUri,
+                            "application/vnd.android.package-archive");
+                        view.Call<AndroidJavaObject>("addFlags",
+                            0x00000001 | 0x10000000);
+                        activity.Call("startActivity", view);
+                    }
                 }
-                object apkUri = StaticUri(
-                    "content://" + Application.identifier + ".updateprovider/update.apk");
-                object view = NewJava("android.content.Intent", "android.intent.action.VIEW");
-                CallJava(view, "setDataAndType", apkUri,
-                    "application/vnd.android.package-archive");
-                CallJava(view, "addFlags", 0x00000001 | 0x10000000);
-                Call(activity, "startActivity", view);
             }
             catch (System.Exception e)
             {
@@ -292,15 +294,10 @@ namespace KaohsiungSim.UI
 #endif
         }
 
-        static object StaticUri(string value)
+        static AndroidJavaObject ParseUri(string value)
         {
-            var uriClass = System.Activator.CreateInstance(
-                JniType("AndroidJavaClass"), "android.net.Uri");
-            var callStatic = uriClass.GetType().GetMethods()
-                .FirstOrDefault(m => m.Name == "CallStatic" && m.IsGenericMethodDefinition
-                    && m.GetParameters().Length == 2);
-            return callStatic.MakeGenericMethod(JniType("AndroidJavaObject"))
-                .Invoke(uriClass, new object[] { "parse", new object[] { value } });
+            using (var uriClass = new AndroidJavaClass("android.net.Uri"))
+                return uriClass.CallStatic<AndroidJavaObject>("parse", value);
         }
     }
 }

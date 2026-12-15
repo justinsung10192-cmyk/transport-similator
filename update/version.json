@@ -1,11 +1,11 @@
 {
-  "versionCode": 67,
-  "versionName": "7.6",
-  "apkUrl": "https://github.com/justinsung10192-cmyk/transport-similator/releases/download/v67/KaohsiungSim-universal-v67.apk",
-  "notes": "v67 程式約61MB，首次另下載資料包約26MB（地圖7+廣播15+模型4），之後只更新有變的包",
-  "publishedAt": "2026-12-15T04:48:21.888459+00:00",
-  "apkSha256": "3fb0c205bdcf9160716d5bbcd4130be5140f85135ebf7bf9e872e2a8ea38cfa0",
-  "apkSizeBytes": 61303672,
+  "versionCode": 68,
+  "versionName": "7.7",
+  "apkUrl": "https://github.com/justinsung10192-cmyk/transport-similator/releases/download/v68/KaohsiungSim-universal-v68.apk",
+  "notes": "v68 修復遊戲內更新安裝失敗、主頁精緻化。舊版安裝程式已壞，請手動下載安裝一次（覆蓋安裝、資料保留）；程式約61MB，首次另下載資料包約26MB（地圖7+廣播15+模型4），之後只更新有變的包",
+  "publishedAt": "2026-12-15T05:53:36.165907+00:00",
+  "apkSha256": "4e7a090832cea5876db32ecfe0c97b1c5cfde63ff45f04d04649aa8ce49d7b42",
+  "apkSizeBytes": 61315960,
   "dataPacks": [
     {
       "id": "map",

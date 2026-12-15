@@ -484,7 +484,9 @@ namespace KaohsiungSim.App
             // v34 遊戲內自動更新檢查（啟動時查版本端點）
             var updateGo = new GameObject("UpdateRoot");
             updateGo.transform.SetParent(transform, false);
-            updateGo.AddComponent<UpdateChecker>().BuildAndCheck();
+            var updateChecker = updateGo.AddComponent<UpdateChecker>();
+            updateChecker.BuildAndCheck();
+            menu.CheckUpdateSelected += updateChecker.CheckNow;
 
             // v41 增量資料包檢查（map/audio 缺失或過舊才下載，非阻塞，
             // 下載期間用內建/舊包遊玩，新包下次啟動生效）
